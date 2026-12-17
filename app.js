@@ -1,5 +1,6 @@
 'use strict';
 
+const embeddedFull = document.documentElement.dataset.full === 'true' || window.frameElement?.name === 'c2-full';
 const scenes = [
   ['请开启前照灯', 'low'],
   ['夜间通过急弯', 'flash'],
@@ -338,7 +339,8 @@ function finishExam() {
   const correct = reports.slice(1, 6).filter(row => row.correct).length;
   const passed = reports.every(row => row.correct);
   const message = '场景答对 ' + correct + ' / 5　·　开灯' + (reports[0].correct ? '正确' : '错误') + '　·　关灯' + (reports[6].correct ? '正确' : '错误');
-  byId('conclusion').textContent = passed ? '模拟考试通过' : '模拟考试未通过';
+  const verdict = (embeddedFull ? '灯光考试' : '模拟考试') + (passed ? '通过' : '未通过');
+  byId('conclusion').textContent = verdict;
   byId('summary').textContent = message;
   byId('report').textContent = message;
   byId('answers').innerHTML = reports.map(({text,answer,actual,correct}, i) =>
@@ -347,7 +349,7 @@ function finishExam() {
     (i === 0 ? '准备' : i === 6 ? '收尾' : '场景 ' + i) + ' · ' + text +
     '<small>' + (correct ? expected[answer] : '<em>实际操作　' + actual + '</em><br>参考答案　' + expected[answer]) + '</small></div></li>'
   ).join('');
-  openPanel('review', passed ? '模拟考试通过' : '模拟考试未通过');
+  openPanel('review', verdict);
 }
 
 function openPanel(name, title) {
@@ -426,3 +428,34 @@ byId('scenes').innerHTML = scenes.slice(1, 14).map(([text, answer], i) =>
 renderVoice();
 renderLamps();
 setPhase('home');
+
+// The standalone light simulator also runs inside the C2 training page.
+if (window.parent !== window) {
+  const full = embeddedFull;
+  const send = data => window.parent.postMessage({source:'c2-lights',...data}, '*');
+  const back=document.createElement('button');
+  back.className='tool';
+  back.textContent='‹ 返回';
+  back.addEventListener('click',()=>{
+    if (phase !== 'home' && phase !== 'end') { pauseExam(); return; }
+    send({action:'exit'});
+  });
+  document.querySelector('.brand').replaceChildren(back);
+  document.querySelector('.brand').append('夜间灯光');
+  byId('quit').onclick=()=>send({action:'exit'});
+  if(full){
+    function proceed(){
+      if(phase!=='end')return;
+      send({action:'continue', reports:reports.map(row=>({...row,expected:expected[row.answer]}))});
+    }
+    byId('goHome').textContent='重考灯光';
+    byId('goHome').onclick=startExam;
+    for(const id of ['retry','retryNow']){
+      byId(id).textContent='继续道路考试';
+      byId(id).onclick=proceed;
+    }
+    byId('start').lastChild.textContent='开始灯光考试';
+  } else {
+    byId('goHome').onclick=()=>send({action:'exit'});
+  }
+}

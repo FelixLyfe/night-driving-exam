@@ -324,3 +324,6 @@ dialog .actions button{flex:1;padding:0 10px}
   *,*:before,*:after{animation:none!important;transition:none!important}
   [data-hazard=true] .amber{opacity:.7}
 }
+.brand button{color:#80e9d5;font-size:14px}
+@media(max-width:460px){.brand:has(button){font-size:14px;gap:7px}.brand button{font-size:13px}}
+@media(max-width:360px){.brand:has(button){font-size:0}.brand button{font-size:13px}}

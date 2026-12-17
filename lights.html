@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090e19">
+  <meta name="description" content="科目三夜间灯光模拟考试。13 个场景中随机抽取 5 个，中文语音播报，提示音后 5 秒操作，考后逐题复盘。">
+  <title>夜间灯光模拟考试 · 科目三</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="book" viewBox="0 0 24 24">
+        <path d="M12 6c-3-2-6-2.5-10-1.5v14c4-1 7-.5 10 1.5 3-2 6-2.5 10-1.5v-14C18 3.5 15 4 12 6v14"/>
+      </symbol>
+      <symbol id="speaker" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-4v14l-5-4H3zm13-.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13"/>
+      </symbol>
+      <symbol id="mute" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-4v14l-5-4H3zm13 1 5 5m0-5-5 5"/>
+      </symbol>
+      <symbol id="help" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.5"/><path d="M9.1 9a3 3 0 1 1 4.8 2.4c-1.2.8-1.9 1.2-1.9 2.6m0 3h.01"/>
+      </symbol>
+      <symbol id="keyboard" viewBox="0 0 24 24">
+        <rect x="1.5" y="5" width="21" height="14" rx="2.5"/><path d="M5.3 9h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1m3.2 0h.1M5.3 12h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1m3.2 0h.1M8 15.2h8"/>
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path d="M6 4.95Q6 2.6 8 3.8l12 7.05q2 1.15 0 2.3L8 20.2Q6 21.4 6 19.05Z" fill="currentColor" stroke="none"/>
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.6"/></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m4.5 12 5 5 10-10"/></symbol>
+      <symbol id="again" viewBox="0 0 24 24">
+        <path d="M3.5 10A8.6 8.6 0 1 1 5 17M3.5 4v6h6"/>
+      </symbol>
+      <symbol id="lamp-body" viewBox="0 0 56 44">
+        <path d="M27.5 7.4c9.8-2.4 23 3 23 14.6s-13.2 17-23 14.6c-4-1-4.9-28.2 0-29.2Z"/>
+      </symbol>
+      <symbol id="low" viewBox="0 0 56 44">
+        <use href="#lamp-body"/><path d="M17 9 4 15m13 2L4 23m13 2L4 31m13 2L4 39"/>
+      </symbol>
+      <symbol id="high" viewBox="0 0 56 44">
+        <use href="#lamp-body"/><path d="M17 10H3m14 8H3m14 8H3m14 8H3"/>
+      </symbol>
+      <symbol id="flash" viewBox="0 0 56 44">
+        <use href="#lamp-body"/><path d="M17 9H3m14 8H3m14 7L4 30m13 2L4 38"/>
+        <path d="m39 13-7 10h7l-4 8 10-12h-7l3-6Z" fill="currentColor" stroke="none"/>
+      </symbol>
+      <symbol id="park" viewBox="0 0 56 44">
+        <path d="M15 12q11 1 11 10t-11 10q-4-10 0-20Zm26 0q-11 1-11 10t11 10q4-10 0-20ZM8 15l-5-4m4 11H1.5M8 29l-5 4m45-18 5-4m-4 11h5.5M48 29l5 4"/>
+      </symbol>
+      <symbol id="hazard" viewBox="0 0 56 44">
+        <path d="M25.8 5q2.2-3.3 4.4 0l19.5 32q1.2 2.5-1.7 2.5H8q-3 0-1.7-2.5Z"/>
+        <path d="M28 16.8 18.7 32.4h18.6Z"/>
+      </symbol>
+      <symbol id="off" viewBox="0 0 56 44">
+        <path d="M28 4v17M18.2 9.5a16.5 16.5 0 1 0 19.6 0"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="top wrap">
+    <div class="brand"><img width="43" height="38" src="icon.svg" alt="">夜驾练习室</div>
+    <nav aria-label="练习设置">
+      <button id="showBank" class="tool"><svg class="i"><use href="#book"/></svg>题库速览</button>
+      <button id="pauseExam" class="tool" hidden><svg class="i"><use href="#pause"/></svg>暂停考试</button>
+      <span class="divider"></span>
+      <button class="tool" id="sound" role="switch" aria-checked="true" aria-label="语音播报">
+        <svg class="i"><use href="#speaker"/></svg><span>语音播报</span><i class="switch"></i>
+      </button>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <section class="simulator" aria-label="科目三夜间灯光模拟">
+      <div class="windshield">
+        <div class="road" aria-hidden="true">
+          <img src="road.svg" alt="" fetchpriority="high" draggable="false">
+          <div class="beam"></div><div class="haze"></div><div class="amber"></div>
+        </div>
+        <svg class="moon" viewBox="793 -28 222 222" aria-hidden="true"><defs><radialGradient id="nr-luna" ><stop offset="0" stop-color="#f7faff" stop-opacity=".68"/><stop offset=".16" stop-color="#bbc6ff" stop-opacity=".31"/><stop offset=".38" stop-color="#8b9cff" stop-opacity=".13"/><stop offset="1" stop-color="#9fb7ff" stop-opacity="0"/></radialGradient></defs><ellipse cx="904" cy="83" rx="111" ry="111" fill="url(#nr-luna)" opacity="0.88"/><ellipse cx="904" cy="83" rx="41" ry="41" fill="url(#nr-luna)" opacity="0.68"/><path fill="#f7f7fa" d="M902 65.4A18.4 18.4 0 1 0 921.5 89.7A19.3 19.3 0 0 1 902 65.4Z"/></svg>
+        <div class="shade"></div>
+        <div class="hero" id="welcome">
+          <div class="eyebrow">科目三</div>
+          <h1>夜间灯光模拟考试</h1>
+          <p>随机抽取 <b>5</b> 个场景，提示音结束后 <b>5</b> 秒内完成操作</p>
+          <button class="primary" id="start"><svg class="i"><use href="#play"/></svg>开始考试</button>
+        </div>
+        <div class="hero" id="exam" hidden>
+          <div class="progress" id="progress"></div>
+          <h2 id="prompt" aria-live="assertive"></h2>
+          <div class="signal" id="signal">
+            <i class="wave"><i></i><i></i><i></i><i></i><i></i></i><span id="signalText"></span>
+          </div>
+          <div class="time" id="timer" hidden>
+            <div><span id="seconds">5.0</span> 秒</div><div class="track"><div id="remaining"></div></div>
+          </div>
+        </div>
+        <div class="hero" id="result" hidden>
+          <div class="eyebrow">本轮结束</div>
+          <h2 id="conclusion" aria-live="polite"></h2>
+          <p id="summary"></p>
+          <div class="actions">
+            <button class="secondary" id="showReview">查看复盘</button>
+            <button class="primary" id="retry"><svg class="i"><use href="#again"/></svg>再考一次</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dashboard">
+        <div class="dashHead">
+          <h2>灯光控制台</h2>
+          <span class="divider"></span>
+          <div class="status" role="status"><i></i><span id="lampStatus">灯光已关闭</span></div>
+          <button class="tool" id="showHelp"><svg class="i"><use href="#help"/></svg>操作说明</button>
+        </div>
+        <div class="keys" id="keys" role="group" aria-label="灯光操作">
+          <button data-action="low" aria-pressed="false"><kbd>1</kbd><svg><use href="#low"/></svg>近光灯</button>
+          <button data-action="high" aria-pressed="false"><kbd>2</kbd><svg><use href="#high"/></svg>远光灯</button>
+          <button data-action="flash"><kbd>3</kbd><svg><use href="#flash"/></svg>远近光交替</button>
+          <button data-action="park" aria-pressed="false"><kbd>4</kbd><svg><use href="#park"/></svg>示廓灯</button>
+          <button data-action="hazard" aria-pressed="false"><kbd>5</kbd><svg><use href="#hazard"/></svg>双闪灯</button>
+          <button data-action="off" aria-pressed="true"><kbd>6</kbd><svg><use href="#off"/></svg>关闭灯光</button>
+        </div>
+      </div>
+    </section>
+    <p class="foot">
+      <svg class="i"><use href="#keyboard"/></svg>
+      <span id="tip">考前可自由试灯，点击按钮或按数字键 1 – 6 操作</span>
+    </p>
+    <noscript>请在浏览器中启用 JavaScript 后使用模拟考试。</noscript>
+  </main>
+
+  <dialog id="panel" aria-labelledby="panelTitle">
+    <div class="panelHead">
+      <h2 id="panelTitle"></h2>
+      <button id="closePanel" aria-label="关闭"><svg class="i"><use href="#close"/></svg></button>
+    </div>
+    <div class="content">
+      <section id="bank" hidden>
+        <p class="note">每轮从以下 13 个场景中随机抽取 5 个。开场先开启前照灯，结束时关闭所有灯光。</p>
+        <ol id="scenes"></ol>
+        <p class="disclaimer">本题库仅供模拟练习，实际考试请以当地考场要求为准。</p>
+      </section>
+      <section id="helpText" hidden>
+        <h3>听口令，等提示音</h3>
+        <p>开启语音后，系统会朗读每条指令。提示音结束后开始倒计时，5 秒到自动判定。关闭语音仍有提示音，可看文字操作。</p>
+        <h3>切换灯光</h3>
+        <p>点击对应按钮或按数字键。开启前照灯选「近光灯」。近光、远光和示廓灯互相切换，灯光会保持到下一题，已符合要求就无需重复操作。</p>
+        <h3>远近光交替</h3>
+        <p>点一次「远近光交替」即可模拟交替并回到近光。也可以在本题内先开远光，再切回近光。做过交替的题按交替判定。连续遇到交替指令时，每题都要操作。</p>
+        <h3>临时停车与关灯</h3>
+        <p>停车要同时开启示廓灯和双闪灯。双闪灯独立开关，恢复行驶时记得再次点击关闭。「关闭灯光」可一次关掉所有灯。</p>
+        <h3>考试结果</h3>
+        <p>准备、收尾与 5 个随机场景分别记录，全部正确即通过本次模拟。题库仅供练习，以当地考场要求为准。</p>
+      </section>
+      <section id="paused" hidden>
+        <p class="note">已保留灯光、操作记录和剩余时间。继续时会重复当前指令，提示音后恢复计时。</p>
+        <div class="actions"><button id="quit" class="secondary">退出考试</button><button id="resume" class="primary">继续考试</button></div>
+      </section>
+      <section id="review" hidden>
+        <p id="report" class="note"></p>
+        <ol id="answers"></ol>
+        <div class="actions"><button class="secondary" id="goHome">返回首页</button><button class="primary" id="retryNow">再考一次</button></div>
+      </section>
+    </div>
+  </dialog>
+</body>
+</html>

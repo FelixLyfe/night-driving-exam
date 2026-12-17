@@ -1,0 +1,296 @@
+'use strict';
+(() => {
+const $=id=>document.getElementById(id);
+const embeddedLights='';
+const soundURL=id=>'drive/audio/'+id+'.mp3';
+const modal=$('modal');
+const frame=$('lightFrame');
+const controls=Array.from($('controls').querySelectorAll('button'));
+const assignments={ArrowUp:'gas',ArrowDown:'brake',ArrowLeft:'left',ArrowRight:'right',w:'gas',s:'brake',a:'left',d:'right',q:'leftLight',e:'rightLight',v:'look',g:'gear',h:'hand'};
+const pressed=new Map();
+const labels={all:'道路驾驶',lane:'直线与变道',cross:'路口与转弯',pass:'超车与掉头',park:'靠边停车'};
+const prepSteps=[
+  [Math.PI/2,'检查右侧车身','沿车身逆时针绕行，检查右侧轮胎、车门和车底周围。','检查车头'],
+  [Math.PI,'检查车头','查看车前有无遮挡，确认轮胎、灯具和车牌状况。','检查左侧'],
+  [Math.PI*1.5,'检查左侧车身','检查左侧轮胎及车门周围，留意路侧来车。','检查车尾'],
+  [Math.PI*2,'检查车尾','确认车后安全，完成一周检查。','回到驾驶位'],
+  [Math.PI*3.5,'观察后方再上车','确认车后情况，安全上车，关好车门。','上车'],
+  [0,'调整座椅和后视镜','确认坐姿和视野合适，系好安全带。','系安全带']
+];
+let mode='home',sim=null,world,part,full=false,prep=0,lightReport=[],orbit=0;
+let panelType='',paused=false,last=0,tipUntil=0,redraw=true;
+let context,source,request=0,voice=true;
+const buffers=new Map();
+function readPref(){
+  try{voice=localStorage.getItem('night-exam-voice')!=='off';}catch{}
+  $('voice').setAttribute('aria-checked',String(voice));
+  $('voice').querySelector('use').setAttribute('href',voice?'#audio':'#noaudio');
+}
+function unlock(){
+  try{
+    if(!context)context=new (window.AudioContext||window.webkitAudioContext)();
+    if(context.state!=='running')context.resume().catch(()=>{});
+  }catch{}
+}
+function quiet(){
+  ++request;
+  try{source?.stop();}catch{}
+  source=null;
+}
+async function speak(id){
+  quiet();
+  if(!voice||id==null||!context)return;
+  const ticket=request;
+  try{
+    if(!buffers.has(id))buffers.set(id,fetch(soundURL(id)).then(raw=>raw.arrayBuffer()).then(raw=>context.decodeAudioData(raw)));
+    const sound=await buffers.get(id);
+    if(ticket!==request||!voice)return;
+    source=context.createBufferSource();
+    source.buffer=sound;
+    source.connect(context.destination);source.start();
+  }catch{
+    buffers.delete(id);if(mode==='drive'&&ticket===request)notice('语音暂时不可用，请看屏幕提示');
+  }
+}
+function notice(message){
+  $('notice').hidden=false;
+  $('notice').textContent=message;
+  tipUntil=(sim?.t||0)+2.5;
+}
+function release(){
+  pressed.clear();
+  sim?.release();
+  controls.forEach(c=>c.classList.remove('push'));
+}
+function change(value){
+  quiet();release();mode=value;paused=false;redraw=true;last=0;
+  document.body.dataset.mode=value;
+  $('cover').hidden=$('shortcuts').hidden=$('foot').hidden=value!=='home';
+  $('prepHud').hidden=$('preparing').hidden=value!=='prep';
+  $('hud').hidden=$('desk').hidden=$('driveFoot').hidden=value!=='drive';
+  $('pauseBtn').hidden=value!=='drive';
+  $('lightBox').hidden=value!=='lights';
+  if(value!=='lights'&&(frame.hasAttribute('src')||frame.hasAttribute('srcdoc'))){
+    frame.removeAttribute('srcdoc');frame.removeAttribute('src');
+    readPref();
+  }
+  if(modal.open)modal.close();
+  // Return keyboard events from the embedded light test to the driving page.
+  if(value==='drive')$('world').focus({preventScroll:true});
+  else if(value==='home')$('begin').focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+function home(){
+  change('home');sim=null;lightReport=[];full=false;
+}
+function prepare(isFull){
+  unlock();
+  change('prep');
+  full=isFull;lightReport=[];sim=null;prep=0;orbit=prepSteps[0][0];
+  speak(0);showPrep();
+}
+function showPrep(){
+  const [,title,body,next]=prepSteps[prep];
+  $('prepStep').textContent=(prep+1)+' / '+prepSteps.length;
+  $('prepTitle').textContent=title;
+  $('prepText').textContent=body;
+  $('prepNext').textContent=next;
+  redraw=true;
+}
+function lights(){
+  change('lights');
+  frame.name=full?'c2-full':'c2-light';
+  if(embeddedLights)frame.srcdoc=full?embeddedLights.replace('<html ', '<html data-full="true" '):embeddedLights;
+  else frame.src='lights.html';
+}
+window.addEventListener('message',e=>{
+  if(mode!=='lights'||e.source!==frame.contentWindow||e.data?.source!=='c2-lights')return;
+  if(e.data.action==='exit')return home();
+  if(e.data.action!=='continue'||!full||!Array.isArray(e.data.reports)||e.data.reports.length!==7)return;
+  lightReport=e.data.reports;
+  drive('all');
+});
+function drive(key){
+  unlock();
+  change('drive');
+  part=key;tipUntil=0;
+  sim=new DriveSession(key,{speak,notice,finish:complete});
+  if(full){
+    const mistakes=lightReport.filter(item=>!item.correct);
+    sim.records.unshift({name:'上车准备',issues:[],loss:0},{name:'夜间灯光',issues:mistakes.map(a=>a.text+'，应为'+a.expected),loss:Math.min(100,mistakes.length*15)});
+  }
+  refresh();
+}
+function launch(key){
+  full=false;lightReport=[];
+  if(key==='prep')prepare(false);
+  else if(key==='lights')lights();
+  else drive(key);
+}
+function showModal(type,title,buttons,closable=true){
+  panelType=type;paused=true;release();quiet();
+  $('modalTitle').textContent=title;
+  $('dismiss').hidden=!closable;
+  for(const block of modal.querySelectorAll('section'))block.hidden=block.id!==type;
+  $('modalActions').replaceChildren(...buttons.map(([label,handler],i)=>{
+    const b=document.createElement('button');
+    b.textContent=label;b.className=i===buttons.length-1?'primary':'secondary';b.onclick=handler;return b;
+  }));
+  if(!modal.open)modal.showModal();
+  modal.scrollTop=0;
+}
+function resume(){
+  if(panelType==='results')return;
+  modal.close();paused=false;last=0;redraw=true;
+  if(mode==='drive'){unlock();speak(sim.step.clip);}
+}
+function pause(){
+  if(mode!=='drive'||paused||sim.done)return;
+  showModal('pausePanel','驾驶已暂停',[['退出模拟',home],['继续驾驶',resume]]);
+}
+function complete(test){
+  const pass=test.score>=90;
+  const box=$('results');
+  box.replaceChildren();
+  const summary=document.createElement('strong');
+  summary.className='total';summary.textContent=test.score+' / 100';
+  const desc=document.createElement('p');
+  desc.textContent=(full?'全程模拟':labels[part])+' · '+test.records.length+' 项，'+test.records.filter(row=>row.loss>0).length+' 项扣分。练习评分仅供参考。';
+  box.append(summary,desc);
+  for(const item of test.records){
+    const row=document.createElement('div');
+    row.className='report'+(item.loss?' bad':'');
+    const text=document.createElement('div'),b=document.createElement('b'),mark=document.createElement('strong');
+    b.textContent=item.name;text.append(b);
+    if(item.issues.length){
+      const reasons=document.createElement('span');reasons.textContent=item.issues.join(' · ');text.append(reasons);
+    }
+    mark.textContent=item.loss?'−'+item.loss+' 分':'完成';
+    row.append(text,mark);box.append(row);
+  }
+  const again=full?()=>prepare(true):()=>launch(part);
+  showModal('results',pass?'模拟练习达标':'本轮还需练习',[['返回首页',home],['再练一次',again]],false);
+  speak(15);
+}
+$('prepNext').onclick=()=>{
+  if(++prep<prepSteps.length){showPrep();return;}
+  if(full)lights();
+  else{
+    $('results').textContent='车辆检查、上车和安全带确认已完成。';
+    showModal('results','上车准备完成',[['返回首页',home],['开始道路练习',()=>launch('all')]],false);
+  }
+};
+$('prepBack').onclick=home;
+$('begin').onclick=()=>prepare(true);
+$('roadOnly').onclick=()=>launch('all');
+for(const btn of document.querySelectorAll('[data-start]'))btn.onclick=()=>launch(btn.dataset.start);
+$('instructions').onclick=()=>showModal('helpPanel','操作说明',[['知道了',resume]]);
+$('pauseBtn').onclick=pause;
+$('dismiss').onclick=resume;
+modal.addEventListener('cancel',e=>{e.preventDefault();resume();});
+$('voice').onclick=()=>{
+  voice=!voice;
+  try{localStorage.setItem('night-exam-voice',voice?'on':'off');}catch{}
+  $('voice').setAttribute('aria-checked',String(voice));$('voice').querySelector('use').setAttribute('href',voice?'#audio':'#noaudio');
+  if(voice){unlock();if(mode==='drive')speak(sim.step.clip);}else quiet();
+};
+$('repeat').onclick=()=>{if(voice){unlock();speak(sim.step.clip);}else notice('请先打开语音播报');};
+function down(action,id){
+  if(mode!=='drive'||paused||pressed.has(id)||sim.done)return;
+  if(context?.state!=='running')unlock();
+  pressed.set(id,action);
+  controls.find(c=>c.dataset.act===action)?.classList.add('push');
+  sim.command(action);
+  refresh();
+}
+function up(id){
+  const action=pressed.get(id);
+  if(!action)return;
+  pressed.delete(id);
+  if(Array.from(pressed.values()).includes(action))return;
+  controls.find(c=>c.dataset.act===action)?.classList.remove('push');
+  sim?.command(action,false);
+}
+for(const btn of controls){
+  btn.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;
+    e.preventDefault();btn.setPointerCapture(e.pointerId);down(btn.dataset.act,e.pointerId);
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])btn.addEventListener(name,e=>up(e.pointerId));
+  btn.addEventListener('contextmenu',e=>e.preventDefault());
+  btn.addEventListener('click',e=>{
+    if(!e.detail){down(btn.dataset.act,'enter');up('enter');}
+  });
+}
+window.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||paused||mode!=='drive')return;
+  if(e.key==='Escape'){e.preventDefault();pause();return;}
+  const act=assignments[e.key]||assignments[e.key.toLowerCase()];
+  if(!act)return;e.preventDefault();
+  if(!e.repeat)down(act,e.code);
+});
+window.addEventListener('keyup',e=>up(e.code));
+window.addEventListener('blur',()=>{if(mode==='drive')pause();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+function set(id,value){
+  if($(id).textContent!==String(value))$(id).textContent=String(value);
+}
+function refresh(){
+  const {step,s,speed,gear,hand,indicator,look}=sim;
+  const dist=Math.ceil(sim.distance);
+  const arrow=step.type==='turn'?(step.i===13?'↶':step.dir<0?'↰':'↱'):step.dir===1?'↗':step.dir===-1?'↖':'↑';
+  set('taskName',step.name);set('taskArrow',arrow);
+  const text=step.type==='start'?(sim.ready?'保持车道':'准备驶出'):dist?dist+' m'+(s>=3000?' 剩余':''):'正在通过';
+  set('distance',text);set('limit',sim.limit);set('score',sim.score+' 分');set('meter',(s/1000).toFixed(2)+' km');
+  set('speed',Math.round(speed));set('gearInfo',gear);set('hint',sim.hint());
+  $('handInfo').hidden=!hand;
+  $('arrowL').classList.toggle('lit',indicator===-1);
+  $('arrowR').classList.toggle('lit',indicator===1);
+  $('limit').parentElement.classList.toggle('fast',speed>sim.limit+.5);
+  $('wheel').style.setProperty('--angle',(sim.wheel||0)+'deg');
+  $('progressTrack').firstElementChild.style.transform='scaleX('+Math.min(1,s/3100)+')';
+  $('notice').hidden=sim.t>=tipUntil;
+  $('cockpit').hidden=Math.abs(look)>1.5;
+  $('observeTag').hidden=Math.abs(look)<.02;
+  set('observeTag',Math.abs(look)>1.5?(look>0?'左后方观察':'右后方观察'):'左右观察');
+  const states={leftLight:indicator===-1,rightLight:indicator===1,look:!!look,gear:gear==='D',hand};
+  for(const btn of controls){
+    const act=btn.dataset.act;
+    if(act in states){
+      btn.classList.toggle('on',states[act]);btn.setAttribute('aria-pressed',String(states[act]));
+    }
+    if(act==='gear'&&btn.querySelector('b').textContent!==gear)btn.querySelector('b').textContent=gear;
+  }
+}
+function paint(now){
+  const dt=last?Math.min(.12,(now-last)/1000):0;
+  last=now;
+  if(mode!=='lights'&&!paused&&world){
+    if(mode==='drive'){
+      const count=Math.ceil(dt/.02);
+      for(let j=0;j<count&&!sim.done;j++)sim.update(dt/count);
+      refresh();
+      world.render(sim);
+    }else if(mode==='prep'){
+      const goal=prepSteps[prep][0];
+      const diff=goal-orbit;
+      if(Math.abs(diff)>.001){orbit+=Math.sign(diff)*Math.min(Math.abs(diff),dt*3.4);redraw=true;}
+      if(redraw)world.render({view:prep===5?'inside':'prep',s:0,lane:6.02,orbit,t:0});
+    }else if(redraw)world.render({s:0,lane:5.4,t:0,view:'home'});
+    redraw=false;
+  }
+  requestAnimationFrame(paint);
+}
+window.addEventListener('resize',()=>{redraw=true;});
+readPref();
+try{
+  world=createDriveWorld($('world'));
+  world.render({s:0,lane:5.4,t:0,view:'home'});
+  $('loading').hidden=true;
+  requestAnimationFrame(paint);
+}catch(error){
+  console.error(error);
+  $('loading').textContent='3D 加载失败，请在支持 WebGL 的浏览器中打开。下方仍可练习夜间灯光。';
+  document.querySelectorAll('[data-start]:not([data-start="lights"])').forEach(b=>b.disabled=true);
+}
+})();
