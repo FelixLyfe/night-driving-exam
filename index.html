@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0a101d">
   <title>科目三模拟考试 · C2 自动挡 · 济南城东</title>
-  <meta name="description" content="济南城东备考练习，C2 自动挡通用路线。3D 道路驾驶、夜间灯光模拟、语音口令和逐项复盘。">
+  <meta name="description" content="济南城东备考练习，C2 自动挡六号线 A、B 段模拟和通用路线。3D 道路驾驶、夜间灯光模拟、语音口令和逐项复盘。">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="drive/style.css">
+  <link rel="stylesheet" href="drive/style.css?v=cd1">
 </head>
 <body data-mode="home">
 <svg xmlns="http://www.w3.org/2000/svg" class="definitions" aria-hidden="true"><defs>
@@ -49,7 +49,7 @@
       <div id="cover">
         <div class="location"><svg><use href="#pin"/></svg>济南 · 城东驾考中心</div>
         <h1>科目三模拟考试</h1>
-        <p>3.1 公里通用路线<span> / </span>随机 5 题灯光<span> / </span>3D 驾驶</p>
+        <p><b id="routeTitle">六号线 A 段</b><span> / </span><b id="mileage">约 3.4 公里</b><span> / </span>随机 5 题灯光</p>
         <div class="buttons">
           <button class="primary" id="begin"><svg><use href="#play"/></svg>开始全程模拟</button>
           <button class="secondary" id="roadOnly">只练道路 <svg><use href="#forward"/></svg></button>
@@ -57,7 +57,7 @@
       </div>
       <div id="prepHud" hidden><span id="prepLabel">上车准备</span><b id="prepStep"></b></div>
       <div id="hud" hidden>
-        <div class="task"><span id="taskArrow">↑</span><div><strong id="taskName"></strong><span id="distance"></span></div></div>
+        <div class="task"><span id="taskArrow">↑</span><div><strong id="taskName"></strong><span id="distance"></span><button id="locationBtn" hidden title="查看当前位置与实车视频"></button></div></div>
         <div class="meta"><strong id="limit">40</strong><div><span id="score">100 分</span><small id="meter">0 m</small></div></div>
         <div class="notice" id="notice" hidden></div>
         <div id="observeTag" hidden></div>
@@ -88,6 +88,15 @@
       </div>
     </div>
 
+    <div id="routes">
+      <div class="segments" role="group" aria-label="选择练习路线">
+        <button data-route="6A" aria-pressed="true">六号线 A</button>
+        <button data-route="6B" aria-pressed="false">六号线 B</button>
+        <button data-route="generic" aria-pressed="false">通用路线</button>
+      </div>
+      <span id="routeSummary"></span>
+      <button id="openAtlas"><svg><use href="#route"/></svg>路线图与视频</button>
+    </div>
     <section id="shortcuts">
       <div class="row"><h2>分项练习</h2><span>选择要练习的项目</span></div>
       <div class="options">
@@ -118,7 +127,7 @@
       </div>
     </section>
   </article>
-  <footer id="foot">备考地点为济南市驾驶技能第二考场（城东驾考中心）。本页采用虚拟通用路线，评分仅供练习。</footer>
+  <footer id="foot">备考地点为济南市驾驶技能第二考场（城东驾考中心）。六号线根据早期实车视频及公开路网近似还原，路线和评分以实际考试为准。<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></footer>
   <footer id="driveFoot" hidden>点按方向键选择变道或转弯，系统辅助回正。长按油门或刹车控制车速。</footer>
 </main>
 <dialog id="modal">
@@ -133,8 +142,9 @@
       <p>长按 ↑ 加速，↓ 刹车，松开后缓慢滑行。Q、E 控制左右转向灯，V 观察周围。打灯后观察，等满 3 秒再执行对应操作。点击方向键 ← 或 → 确认方向，系统辅助完成转向并回正。</p>
       <h3>练习评分</h3>
       <p>从 100 分开始，灯光错误、漏观察、打灯不足、未减速等会扣分，危险操作触发模拟制动。90 分及以上为本页练习达标。分项练习只评所选区间。</p>
-      <p>路程、提示和扣分为本页模拟设定，仅用于熟悉操作流程。路线不对应城东考场的实际路网。</p>
+      <p>路程、提示和扣分为本页模拟设定，仅用于熟悉操作流程。六号线 A、B 段参考公开实车视频，路名、点位和指令时机有估算。驾驶中点击左上角路名可暂停并查看路线图。通用路线为虚拟街道。</p>
     </section>
+    <section id="routePanel" hidden></section>
     <section id="pausePanel" hidden><p>当前项目、车速和操作已暂停。</p></section>
     <section id="results" hidden></section>
     <div class="buttons" id="modalActions"></div>
@@ -143,9 +153,13 @@
 <div id="lightBox" hidden><iframe title="夜间灯光模拟考试" id="lightFrame"></iframe></div>
 <script src="drive/vendor/three.min.js"></script>
 <script src="drive/city.js"></script>
-<script src="drive/traffic.js"></script>
-<script src="drive/world.js"></script>
-<script src="drive/sim.js"></script>
-<script src="drive/main.js"></script>
+<script src="drive/traffic.js?v=cd1"></script>
+<script src="drive/chengdong.js?v=cd1"></script>
+<script src="drive/avenue.js?v=cd1"></script>
+<script src="drive/district.js?v=cd1"></script>
+<script src="drive/atlas.js?v=cd1"></script>
+<script src="drive/world.js?v=cd1"></script>
+<script src="drive/sim.js?v=cd1"></script>
+<script src="drive/main.js?v=cd1"></script>
 </body>
 </html>

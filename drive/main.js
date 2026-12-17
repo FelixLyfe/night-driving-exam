@@ -9,6 +9,24 @@ const controls=Array.from($('controls').querySelectorAll('button'));
 const assignments={ArrowUp:'gas',ArrowDown:'brake',ArrowLeft:'left',ArrowRight:'right',w:'gas',s:'brake',a:'left',d:'right',q:'leftLight',e:'rightLight',v:'look',g:'gear',h:'hand'};
 const pressed=new Map();
 const labels={all:'道路驾驶',lane:'直线与变道',cross:'路口与转弯',pass:'超车与掉头',park:'靠边停车'};
+const routeNames={'6A':'六号线 A 段','6B':'六号线 B 段',generic:'通用路线'};
+let route='6A';
+function selectRoute(key){
+  if(!Object.hasOwn(routeNames,key))return;
+  route=key;redraw=true;
+  for(const btn of document.querySelectorAll('[data-route]'))btn.setAttribute('aria-pressed',String(btn.dataset.route===key));
+  set('routeTitle',routeNames[key]);
+  const track=Chengdong.tracks[key];
+  set('mileage',track?'约 '+(track.stop/1000).toFixed(1)+' 公里':'3.1 公里');
+  set('routeSummary',key==='6A'?'清源大街 → 创业路 → 绣源河东岸':key==='6B'?'绣源河东岸 → 创业路 → 清源大街':'虚拟城市道路 · 16 个驾驶项目');
+  $('openAtlas').hidden=!track;
+}
+function showRoute(){
+  if(!Chengdong.tracks[route])return;
+  const driving=mode==='drive';
+  drawAtlas($('routePanel'),route,driving?sim.track.pose(sim.s,sim.lane):null);
+  showModal('routePanel',routeNames[route]+' · 路线示意',[[driving?'继续驾驶':'返回首页',resume]]);
+}
 const prepSteps=[
   [Math.PI/2,'检查右侧车身','沿车身逆时针绕行，检查右侧轮胎、车门和车底周围。','检查车头'],
   [Math.PI,'检查车头','查看车前有无遮挡，确认轮胎、灯具和车牌状况。','检查左侧'],
@@ -65,7 +83,7 @@ function release(){
 function change(value){
   quiet();release();mode=value;paused=false;redraw=true;last=0;
   document.body.dataset.mode=value;
-  $('cover').hidden=$('shortcuts').hidden=$('foot').hidden=value!=='home';
+  $('cover').hidden=$('routes').hidden=$('shortcuts').hidden=$('foot').hidden=value!=='home';
   $('prepHud').hidden=$('preparing').hidden=value!=='prep';
   $('hud').hidden=$('desk').hidden=$('driveFoot').hidden=value!=='drive';
   $('pauseBtn').hidden=value!=='drive';
@@ -114,7 +132,7 @@ function drive(key){
   unlock();
   change('drive');
   part=key;tipUntil=0;
-  sim=new DriveSession(key,{speak,notice,finish:complete});
+  sim=new DriveSession(key,{speak,notice,finish:complete},route);
   if(full){
     const mistakes=lightReport.filter(item=>!item.correct);
     sim.records.unshift({name:'上车准备',issues:[],loss:0},{name:'夜间灯光',issues:mistakes.map(a=>a.text+'，应为'+a.expected),loss:Math.min(100,mistakes.length*15)});
@@ -155,7 +173,7 @@ function complete(test){
   const summary=document.createElement('strong');
   summary.className='total';summary.textContent=test.score+' / 100';
   const desc=document.createElement('p');
-  desc.textContent=(full?'全程模拟':labels[part])+' · '+test.records.length+' 项，'+test.records.filter(row=>row.loss>0).length+' 项扣分。练习评分仅供参考。';
+  desc.textContent=routeNames[route]+' · '+(full?'全程模拟':labels[part])+' · '+test.records.length+' 项，'+test.records.filter(row=>row.loss>0).length+' 项扣分。练习评分仅供参考。';
   box.append(summary,desc);
   for(const item of test.records){
     const row=document.createElement('div');
@@ -181,6 +199,12 @@ $('prepNext').onclick=()=>{
   }
 };
 $('prepBack').onclick=home;
+for(const btn of document.querySelectorAll('[data-route]'))btn.onclick=()=>{
+  selectRoute(btn.dataset.route);
+  try{history.replaceState(null,'','#'+route);}catch{}
+};
+window.addEventListener('hashchange',()=>{if(mode==='home')selectRoute(location.hash.slice(1)||'6A');});
+$('openAtlas').onclick=$('locationBtn').onclick=showRoute;
 $('begin').onclick=()=>prepare(true);
 $('roadOnly').onclick=()=>launch('all');
 for(const btn of document.querySelectorAll('[data-start]'))btn.onclick=()=>launch(btn.dataset.start);
@@ -238,17 +262,20 @@ function set(id,value){
 function refresh(){
   const {step,s,speed,gear,hand,indicator,look}=sim;
   const dist=Math.ceil(sim.distance);
-  const arrow=step.type==='turn'?(step.i===13?'↶':step.dir<0?'↰':'↱'):step.dir===1?'↗':step.dir===-1?'↖':'↑';
+  const arrow=step.type==='turn'?((sim.track?step.uturn:step.i===13)?'↶':step.dir<0?'↰':'↱'):step.dir===1?'↗':step.dir===-1?'↖':'↑';
   set('taskName',step.name);set('taskArrow',arrow);
-  const text=step.type==='start'?(sim.ready?'保持车道':'准备驶出'):dist?dist+' m'+(s>=3000?' 剩余':''):'正在通过';
-  set('distance',text);set('limit',sim.limit);set('score',sim.score+' 分');set('meter',(s/1000).toFixed(2)+' km');
+  const text=step.type==='start'?(sim.ready?'保持车道':'准备驶出'):dist?dist+' m'+(s>=sim.stop?' 剩余':''):'正在通过';
+  $('locationBtn').hidden=!sim.track;
+  if(sim.track)set('locationBtn',route+' · '+sim.track.locate(s)+'  ›');
+  const waiting=step.signal&&sim.timeAtLight!==null&&sim.light==='red';
+  set('distance',waiting?text+' · 红灯 '+Math.ceil(15-sim.t+sim.timeAtLight)+' s':text);set('limit',sim.limit);set('score',sim.score+' 分');set('meter',(s/1000).toFixed(2)+' km');
   set('speed',Math.round(speed));set('gearInfo',gear);set('hint',sim.hint());
   $('handInfo').hidden=!hand;
   $('arrowL').classList.toggle('lit',indicator===-1);
   $('arrowR').classList.toggle('lit',indicator===1);
   $('limit').parentElement.classList.toggle('fast',speed>sim.limit+.5);
   $('wheel').style.setProperty('--angle',(sim.wheel||0)+'deg');
-  $('progressTrack').firstElementChild.style.transform='scaleX('+Math.min(1,s/3100)+')';
+  $('progressTrack').firstElementChild.style.transform='scaleX('+Math.min(1,s/sim.length)+')';
   $('notice').hidden=sim.t>=tipUntil;
   $('cockpit').hidden=Math.abs(look)>1.5;
   $('observeTag').hidden=Math.abs(look)<.02;
@@ -275,17 +302,18 @@ function paint(now){
       const goal=prepSteps[prep][0];
       const diff=goal-orbit;
       if(Math.abs(diff)>.001){orbit+=Math.sign(diff)*Math.min(Math.abs(diff),dt*3.4);redraw=true;}
-      if(redraw)world.render({view:prep===5?'inside':'prep',s:0,lane:6.02,orbit,t:0});
-    }else if(redraw)world.render({s:0,lane:5.4,t:0,view:'home'});
+      if(redraw)world.render({route,view:prep===5?'inside':'prep',s:0,lane:Chengdong.tracks[route]?.initial??6.02,orbit,t:0});
+    }else if(redraw)world.render({route,s:0,lane:Chengdong.tracks[route]?.initial??5.4,t:0,view:'home'});
     redraw=false;
   }
   requestAnimationFrame(paint);
 }
 window.addEventListener('resize',()=>{redraw=true;});
 readPref();
+selectRoute(Object.hasOwn(routeNames,location.hash.slice(1))?location.hash.slice(1):'6A');
 try{
   world=createDriveWorld($('world'));
-  world.render({s:0,lane:5.4,t:0,view:'home'});
+  world.render({route,s:0,lane:Chengdong.tracks[route]?.initial??5.4,t:0,view:'home'});
   $('loading').hidden=true;
   requestAnimationFrame(paint);
 }catch(error){

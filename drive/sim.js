@@ -26,17 +26,22 @@
   const curve=x=>x*x*(3-2*x);
   const wheelAngle=s=>s>=848&&s<872?-62:s>=1446&&s<1474?70:s>=2480&&s<2500?-110:0;
   class DriveSession {
-    constructor(part,events) {
-      const [i,end]=ranges[part];
+    constructor(part,events,route) {
+      const track=this.track=window.Chengdong?.tracks[route];
+      this.route=route;
+      this.course=track?.steps||course;
+      this.stop=track?.stop??3000;
+      this.length=track?.end??3100;
+      const [i,end]=(track?.ranges||ranges)[part];
       this.events=events;
       this.end=end;
-      this.s=course[i].start;
+      this.s=this.course[i].start;
       this.t=0;
       this.speed=i===0?0:23;
       this.gear=i===0?'P':'D';
       this.hand=i===0;
       this.held=false;
-      this.lane=i===0?6.02:i===3?1.8:5.4;
+      this.lane=track?(i===0?track.initial:part==='pass'||part==='cross'?1.8:5.4):i===0?6.02:i===3?1.8:5.4;
       this.records=[];
       this.done=false;
       this.indicator=0;
@@ -46,18 +51,22 @@
       this.turn=0;
       this.look=0;
       this.light='red';
-      this.carS=1725;
+      this.carS=track?track.pass+87:1725;
       this.pedX=8.6;
       this.enter(i);
     }
     get score(){return Math.max(0,100-this.records.reduce((sum,r)=>sum+r.loss,0));}
-    get limit(){return limitAt(this.s);}
+    get limit(){return (this.track?.limitAt||limitAt)(this.s);}
     get distance(){
-      if(this.step.type==='park'&&this.s>=3000)return Math.max(0,3100-this.s);
+      if(this.step.type==='park'&&this.s>=this.stop)return Math.max(0,this.length-this.s);
       return Math.max(0,(this.step.type==='pass'?this.carS:this.step.goal)-this.s);
     }
     enter(i) {
-      this.step=course[i];
+      this.step=this.course[i];
+      if(this.track){
+        this.light=this.step.signal?'red':'green';
+        this.pedStart=null;this.pedX=10.1;
+      }
       this.ready=false;
       this.observed=false;
       this.slowed=false;
@@ -134,13 +143,13 @@
         return;
       }
       if(this.step.dir!==dir){this.fault('转向方向错误');return;}
-      if(type==='park'&&this.s<2970)return this.info('距停车区 30 米内再向右靠边');
+      if(type==='park'&&this.s<this.stop-30)return this.info('距停车区 30 米内再向右靠边');
       this.checkSignal();
       this.ready=true;
       if(type==='turn') {
         this.info('转向已确认，进入路口时辅助转弯');
       }else{
-        const to=type==='park'?6.02:dir<0?1.8:5.4;
+        const to=type==='park'?(this.track?.parked??6.02):dir<0?1.8:5.4;
         this.shift(to,type==='park'?10:22);
       }
     }
@@ -154,7 +163,7 @@
       if(message)this.fault(message,20);
     }
     checkEnd(){
-      if(this.step.type==='park' && this.ready && !this.move && this.s>=3000 && this.speed===0 && this.hand && this.gear==='P'){
+      if(this.step.type==='park' && this.ready && !this.move && this.s>=this.stop && this.speed===0 && this.hand && this.gear==='P'){
         this.finish();
       }
     }
@@ -167,14 +176,17 @@
     update(dt){
       if(this.done)return;
       this.t+=dt;
-      const {i,type,goal}=this.step;
+      const {i,type,goal,signal}=this.step;
+      const walker=type==='cross'&&(!this.track||this.step.walker);
+      const uturn=this.track?this.step.uturn:i===13;
+      const until=this.step.until??goalEnd(i);
       const brake=this.input.brake||this.taps.brake>this.t;
       const gas=(this.input.gas||this.taps.gas>this.t)&&!brake;
       const go=gas&&!this.hand&&this.gear==='D';
       if(go&&type==='start'&&!this.ready) {
         this.checkSignal();
         this.ready=true;
-        this.shift(5.4,12);
+        this.shift(5.4,this.track?22:12);
       }
       if(go)this.held=false;
       if(brake)this.slowed=true;
@@ -187,20 +199,25 @@
       const s=this.s;
       this.over=this.speed>this.limit+.5?(this.over||0)+dt:0;
       if(this.over>1.1)this.fault('超过本段限速',10);
-      if(type==='pass'||i===10)this.carS=Math.min(1820,this.carS+dt*2.8);
-      if(type==='cross'&&s>=365){
+      if(type==='pass'||(this.track?this.step.returning:i===10)){
+        this.carS=Math.min(this.track?.passMax??1820,this.carS+dt*2.8);
+        if(this.track&&this.step.returning)this.carS=Math.min(this.carS,s-12);
+      }
+      if(walker&&s>=goal-57){
         if(this.pedStart==null)this.pedStart=this.t;
-        this.pedX=Math.max(-8.6,8.6-(this.t-this.pedStart)*1.38);
+        const curb=this.track?10.1:8.6;
+        this.pedX=Math.max(-curb,curb-(this.t-this.pedStart)*1.38);
       }
-      if(type==='light'){
-        if(this.timeAtLight===null)this.timeAtLight=this.t;
-        if(this.t-this.timeAtLight>=18)this.light='green';
+      if(type==='light'||signal){
+        if(this.timeAtLight===null&&(!signal||s>=goal-83))this.timeAtLight=this.t;
+        if(this.timeAtLight!==null&&this.t-this.timeAtLight>=(signal?15:18))this.light='green';
       }
-      if(type==='cross'&&s>=414&&this.pedX>-.9){
-        this.stopAt(414,'未停车让行，已辅助制动');
+      if(walker&&s>=goal-8&&this.pedX>-.9){
+        this.stopAt(goal-8,'未停车让行，已辅助制动');
       }
-      if(type==='light'&&s>=609&&this.light!=='green'){
-        this.stopAt(609,'红灯前未停稳，已辅助制动');
+      const line=goal-(signal&&type==='cross'?6:3);
+      if((type==='light'||signal)&&s>=line&&this.light!=='green'){
+        this.stopAt(line,'红灯前未停稳，已辅助制动');
       }
       if(type==='pass'&&!this.ready&&s>=this.carS-20){
         this.stopAt(this.carS-20,'未及时超车，已辅助制动');
@@ -209,18 +226,19 @@
         this.stopAt(goal-3,'未及时确认转向，已辅助制动');
       }
       if(type==='park'){
-        if(!this.ready&&s>=3050)this.stopAt(3050,'未及时向右靠边，已辅助制动');
-        if(s>=3100)this.stopAt(3100,'未在停车区内停稳，已辅助制动');
+        const latest=this.stop+(this.track?35:50);
+        if(!this.ready&&s>=latest)this.stopAt(latest,'未及时向右靠边，已辅助制动');
+        if(s>=this.length)this.stopAt(this.length,'未在停车区内停稳，已辅助制动');
       }
-      if(!this.checked&&s>=goal-8&&['cross','turn','slow','meet','light'].includes(type)){
+      if(!this.checked&&s>=goal-8&&['cross','turn','slow','meet','light','junction'].includes(type)){
         this.checked=true;
         if(!this.observed)this.fault('未观察周围');
-        if((type==='cross'||type==='slow')&&(!this.slowed||this.speed>30.5))this.fault('未按提示减速');
+        if((type==='cross'||type==='slow'||type==='junction')&&(!this.slowed||this.speed>30.5))this.fault('未按提示减速');
       }
-      if(type==='turn'&&s>=goal-8&&s<=goalEnd(i)&&this.speed>(i===13?15:25))this.fault('转弯时车速过快',10);
-      if(type==='turn'&&this.ready&&s>=goalEnd(i))this.cancelSignal();
-      if(i===13&&s>=2500)this.lane=5.4;
-      if(i===13&&s>=2479&&s<2500)this.speed=Math.min(this.speed,15);
+      if(type==='turn'&&s>=goal-8&&s<=until&&this.speed>(uturn?15:25))this.fault('转弯时车速过快',10);
+      if(type==='turn'&&this.ready&&s>=until)this.cancelSignal();
+      if(uturn&&s>=until)this.lane=5.4;
+      if(uturn&&s>=goal-1&&s<until)this.speed=Math.min(this.speed,15);
       this.turn=0;
       if(this.move){
         const m=this.move;
@@ -234,16 +252,16 @@
         const f=(this.t-this.lookStart)/.95;
         this.look=this.lookSide?-this.lookSide*2.78:sinLook(f);
       }
-      this.wheel=wheelAngle(s)-this.turn*165;
+      this.wheel=(this.track?.wheel||wheelAngle)(s)-this.turn*165;
       if(this.s>=this.end&&type!=='park'&&!this.move)return this.finish();
-      if(type==='pass'&&this.ready&&!this.move&&s>=this.carS+22)this.enter(10);
-      else if(type!=='pass'&&i+1<course.length&&this.s>=course[i+1].start&&!this.move)this.enter(i+1);
+      if(type==='pass'&&this.ready&&!this.move&&s>=this.carS+22)this.enter(i+1);
+      else if(type!=='pass'&&i+1<this.course.length&&this.s>=this.course[i+1].start&&!this.move)this.enter(i+1);
       this.checkEnd();
     }
     hint(){
       const {type,dir,i}=this.step;
       const side=dir<0?'左':'右';
-      if(this.speed===0&&type==='park'&&this.s>=3000&&this.ready&&!this.move){
+      if(this.speed===0&&type==='park'&&this.s>=this.stop&&this.ready&&!this.move){
         if(!this.hand)return '已停稳，拉起手刹。';
         if(this.gear!=='P')return '请切换到 P 挡，结束练习。';
       }
@@ -251,22 +269,24 @@
       if(this.gear==='P')return '点击「换挡」，从 P 挡切换到 D 挡。';
       if(this.hand)return '点击「手刹」解除驻车制动。';
       if(this.move)return this.speed===0?'轻踩油门，继续完成转向。':'正在平稳调整方向，注意控制车速。';
-      if(type==='cross'&&this.s>=365&&this.pedX>-.9)return this.observed?'行人正在过街，请在斑马线前停车让行。':'行人正在过街，点击「观察」并停车让行。';
+      if(type==='cross'&&!this.step.signal&&this.distance<=57&&this.pedX>-.9)return this.observed?'行人正在过街，请在斑马线前停车让行。':'行人正在过街，点击「观察」并停车让行。';
+      if(this.step.signal&&this.timeAtLight===null&&(!dir||this.ready))return '前方是信号灯路口，缓行接近停止线。';
+      if(this.step.signal&&this.light==='red'&&(!dir||this.ready))return this.observed?'红灯，请在停止线前刹停，等待绿灯。':'前方红灯，请观察并在停止线前刹停。';
       if(type==='light'&&this.light==='red')return this.observed?'红灯，请在停止线前平稳刹停，等待绿灯。':'前方红灯，点击「观察」，在停止线前刹停。';
-      if(type==='park'&&this.ready)return this.s<3000?'继续低速前行，进入绿色停车区。':'已靠近路沿，距边线约 20 厘米。踩刹车停稳。';
+      if(type==='park'&&this.ready)return this.s<this.stop?'继续低速前行，进入绿色停车区。':'已靠近路沿，距边线约 20 厘米。踩刹车停稳。';
       if(dir&&!this.ready){
         if(this.indicator!==dir)return '请打开'+side+'转向灯，再点击「观察」确认周围情况。';
         if(!this.observed)return '请点击「观察」，确认周围情况。';
         if(this.t-this.since<3)return '保持'+side+'灯，还需 '+(3-this.t+this.since).toFixed(1)+' 秒。';
         if(type==='start')return '观察完成，轻踩油门起步。';
-        if(type==='park'&&this.s<2970)return '减速接近停车区，距入口 30 米内再向右靠边。';
+        if(type==='park'&&this.s<this.stop-30)return '减速接近停车区，距入口 30 米内再向右靠边。';
         return '点击「'+side+'打」确认'+(type==='turn'?'转向，入弯前减速。':type==='park'?'向右靠边。':'变道。');
       }
       if(this.speed===0)return '确认安全后，踩油门继续行驶。';
-      if(type==='turn'&&this.ready&&this.s<goalEnd(i))return '已确认方向，请减速至 '+(i===13?'15':'25')+' km/h 以内通过。';
+      if(type==='turn'&&this.ready&&this.s<(this.step.until??goalEnd(i)))return '已确认方向，请减速至 '+((this.track?this.step.uturn:i===13)?'15':'25')+' km/h 以内通过。';
       if(type==='pass'&&this.ready)return '保持左侧车道，超过前车并拉开距离后再返回。';
-      if(!this.observed&&['cross','meet','slow','light'].includes(type))return '点击「观察」查看左右，注意来车和行人。';
-      if(type==='slow'&&this.distance>0)return '轻踩刹车减速，控制在 30 km/h 以内。';
+      if(!this.observed&&['cross','meet','slow','light','junction'].includes(type))return '点击「观察」查看左右，注意来车和行人。';
+      if((type==='slow'||type==='junction'||this.step.signal&&type==='cross')&&this.distance>0)return '轻踩刹车减速，控制在 30 km/h 以内。';
       if(type==='light'&&this.light==='green')return '绿灯已亮，确认路口安全后直行。';
       if(type==='cross'&&this.pedX<-.9)return '行人已通过，确认安全后继续行驶。';
       return '保持当前车道，控制车速，等待下一条口令。';

@@ -305,9 +305,10 @@ window.makeTraffic = function makeTraffic(T) {
 
   const bulbColors = {red:0xff3932,yellow:0xffca2b,green:0x00ee91};
   const lampBody = new Batch();
-  lampBody.cylinder(0x667780,0,2.171,0,.095,4.342);
-  lampBody.cylinder(0x49545e,0,.22,0,.138,.44);
-  lampBody.cylinder(0x47525c,0,.045,0,.197,.09);
+  const post=new Batch();
+  post.cylinder(0x667780,0,2.171,0,.095,4.342);
+  post.cylinder(0x49545e,0,.22,0,.138,.44);
+  post.cylinder(0x47525c,0,.045,0,.197,.09);
   lampBody.box(metal,0,4.363,0,.656,1.747,.164);
   lampBody.box(ink,0,4.363,.062,.616,1.705,.224);
   const bulbs = Object.keys(bulbColors).map((state,i)=>{
@@ -326,8 +327,10 @@ window.makeTraffic = function makeTraffic(T) {
     return {state,y,lens,on,off,bloom};
   });
   const signalBody = lampBody.bake();
-  function light() {
+  const postBody=post.bake();
+  function light(overhead=false) {
     const root = new T.Group();
+    if(!overhead)root.add(postBody.clone());
     root.add(signalBody.clone());
     const active = bulbs.map(({state,y,lens,on,off,bloom})=>{
       const face = add(root,new T.Mesh(lens,off),0,y,.236);

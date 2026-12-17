@@ -29,7 +29,9 @@ window.createDriveWorld = function(canvas) {
   sun.position.set(-32,52,24);
   scene.add(new T.HemisphereLight(0xe7f5ff,0xc1b8a4,1.85),sun);
   const city=window.makeStreets(T), traffic=window.makeTraffic(T);
-  const put=(obj,x,y,z,a=0,root=scene)=>{
+  const generic=new T.Group();scene.add(generic);
+  let district;
+  const put=(obj,x,y,z,a=0,root=generic)=>{
     obj.position.set(x,y,z);obj.rotation.y=a;root.add(obj);return obj;
   };
   const station=(obj,s,l,h=0,rot=0)=>{
@@ -71,7 +73,7 @@ window.createDriveWorld = function(canvas) {
   function flat(root,m,x,z,w,d,y=.01) {
     const o=put(new T.Mesh(unit,m),x,y,z,0,root);o.scale.set(w,d,1);o.rotation.x=-PI/2;return o;
   }
-  flat(scene,mat(0x87b170),-250,-900,2600,3000,-.5);
+  flat(generic,mat(0x87b170),-250,-900,2600,3000,-.5);
   const asphaltTex=paint(512,512,(c,w,h)=>{
     const pix=c.createImageData(w,h);
     for(let i=0;i<pix.data.length;i+=4) {
@@ -161,7 +163,7 @@ window.createDriveWorld = function(canvas) {
   function refreshBlocks(x,z){
     for(const b of blocks) {
       const visible=(b.x-x)**2+(b.z-z)**2<220**2;
-      if(!visible && b.obj){scene.remove(b.obj);b.obj=null;}
+      if(!visible && b.obj){generic.remove(b.obj);b.obj=null;}
       if(visible && !b.obj){
         const key=[b.i,b.side,b.kind].join('/');
         if(!cache.has(key))cache.set(key,city.block(b.i,b.side,b.kind));
@@ -210,7 +212,7 @@ window.createDriveWorld = function(canvas) {
     dummy.position.set(b.x-5.25*cos(b.a),.009,b.z+5.25*sin(b.a));
     dummy.rotation.set(-PI/2,b.a,0,'YXZ');dummy.scale.set(4,23.9,1);dummy.updateMatrix();shadowMesh.setMatrixAt(count++,dummy.matrix);
   }
-  shadowMesh.count=count;scene.add(shadowMesh);
+  shadowMesh.count=count;generic.add(shadowMesh);
   // Mirror the actual road behind this car. The smaller render target is
   // refreshed independently of the forward view to keep the GPU load low.
   const rear=new T.PerspectiveCamera(16,4.3,.2,320);
@@ -232,16 +234,21 @@ window.createDriveWorld = function(canvas) {
     }
     const {s,lane,t,view,look=0,turn=0}=state;
     const home=view==='home',outside=home||view==='prep';
-    const p=pose(s,lane);
-    heroCar.visible=outside;
-    move(heroCar,s,lane);
+    const track=Chengdong.tracks[state.route];
+    const p=(track?.pose||pose)(s,lane);
+    generic.visible=!track;
+    if(track&&!district)district=createDistrict({T,scene,traffic,mat,paint,put,paving,flat,asphalt,lines,arrow});
+    if(district)district.root.visible=!!track;
+    if(track)district.render(state,p,outside);
+    else {heroCar.visible=outside;move(heroCar,s,lane);}
     const portrait=camera.aspect<1.18;
     if(home) {
       camera.fov=portrait?52:42;
-      camera.position.set(p.x-(portrait?3.4:3.8),portrait?2.45:2.24,p.z+(portrait?7.4:7.1));
-      target.set(p.x-(portrait?.15:2.3),portrait?1.93:.9,p.z-3.5);
+      const sign=cos(p.a);
+      camera.position.set(p.x-sign*(portrait?3.4:3.8),portrait?2.45:2.24,p.z+sign*(portrait?7.4:7.1));
+      target.set(p.x-sign*(portrait?.15:2.3),portrait?1.93:.9,p.z-sign*3.5);
     } else if(outside) {
-      const a=state.orbit||0;
+      const a=p.a+(state.orbit||0);
       camera.fov=portrait?55:43;
       camera.position.set(p.x+sin(a)*6.9,2.45,p.z+cos(a)*6.9);
       target.set(p.x,.72,p.z);
@@ -256,34 +263,36 @@ window.createDriveWorld = function(canvas) {
     camera.updateProjectionMatrix();
     camera.lookAt(target);
     sky.position.copy(camera.position);
-    if(Math.abs(p.x-oldX)+Math.abs(p.z-oldZ)>10){
-      refreshBlocks(p.x,p.z);oldX=p.x;oldZ=p.z;
+    if(!track){
+      if(Math.abs(p.x-oldX)+Math.abs(p.z-oldZ)>10){
+        refreshBlocks(p.x,p.z);oldX=p.x;oldZ=p.z;
+      }
+      for(const light of lights)light.userData.set(state.light||'red');
+      walker.position.x=state.pedX??8.5;
+      walker.userData.walk((state.pedX??0)*4);
+      passers.forEach((p,i)=>{
+        const v=i?1:-1;
+        p.position.z=-24-11*i+v*(22-Math.abs(22-t%44));
+        p.rotation.y=(v*(t%44<22?1:-1)>0)?PI:0;
+        p.userData.walk(t*5);
+      });
+      slow.visible=s>1420&&s<2250;move(slow,state.carS||1770,5.4);
+      distant.visible=outside||s<320;
+      move(distant,outside?55:Math.max(s+50,85+t*9),5.4);
+      cars.forEach((o,i)=>{
+        const n=outside?32+i*47:((i*75+300-(t*8+s)%375+375)%375)-62;
+        const dist=s+n;
+        o.visible=(dist<830||dist>895)&&(dist<1425||dist>1495)&&(dist<2445||dist>2535);
+        if(s>2340&&s<2600)o.visible=false;
+        if(s>350&&s<460&&dist<525)o.visible=false;
+        if(s>2500 && dist>=2040 && dist<=2280)o.visible=false;
+        if(o.visible)move(o,dist,i%2?-1.8:-5.4,PI);
+      });
     }
-    for(const light of lights)light.userData.set(state.light||'red');
-    walker.position.x=state.pedX??8.5;
-    walker.userData.walk((state.pedX??0)*4);
-    passers.forEach((p,i)=>{
-      const v=i?1:-1;
-      p.position.z=-24-11*i+v*(22-Math.abs(22-t%44));
-      p.rotation.y=(v*(t%44<22?1:-1)>0)?PI:0;
-      p.userData.walk(t*5);
-    });
-    slow.visible=s>1420&&s<2250;move(slow,state.carS||1770,5.4);
-    distant.visible=outside||s<320;
-    move(distant,outside?55:Math.max(s+50,85+t*9),5.4);
-    cars.forEach((o,i)=>{
-      const n=outside?32+i*47:((i*75+300-(t*8+s)%375+375)%375)-62;
-      const dist=s+n;
-      o.visible=(dist<830||dist>895)&&(dist<1425||dist>1495)&&(dist<2445||dist>2535);
-      if(s>2340&&s<2600)o.visible=false;
-      if(s>350&&s<460&&dist<525)o.visible=false;
-      if(s>2500 && dist>=2040 && dist<=2280)o.visible=false;
-      if(o.visible)move(o,dist,i%2?-1.8:-5.4,PI);
-    });
     const showMirror=!!mirror && !outside && view!=='inside' && !look && ch>=258;
     if(mirror)mirror.hidden=!showMirror;
     if(showMirror){
-      const top=w<545?78:14;
+      const top=w<545?(track?97:78):14;
       const width=Math.round(clamp(w*.195,110,236));
       const height=Math.round(width/4.3);
       if(width!==mw||height!==mh||top!==my){

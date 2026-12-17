@@ -2,7 +2,17 @@
 
 [打开 3D 模拟考试](https://felixlyfe.github.io/night-driving-exam/) · [单独练习夜间灯光](https://felixlyfe.github.io/night-driving-exam/lights.html)
 
-为济南市驾驶技能第二考场（城东驾考中心）备考设计。场景是原创的通用城市道路，全长约 3.1 公里。道路布局、语音时机、速度目标、操作容差和评分均为练习设定，不能用来认定实际考场的路线或成绩。
+为济南市驾驶技能第二考场（城东驾考中心）备考设计。首页可切换六号线两个方向和通用路线。选择「路线图与视频」查看转弯顺序及实车视频。驾驶中点击左上角路名，可暂停并在示意图中查看车辆位置。
+
+## 城东路线
+
+- [六号线 A 段](https://felixlyfe.github.io/night-driving-exam/#6A)　从清源大街向南，在经十东路方向的绿化带开口掉头，北返后左转进创业路。依次练习学校、人行横道、路口直行和公交站，再右转到绣源河东岸靠边停车。
+- [六号线 B 段](https://felixlyfe.github.io/night-driving-exam/#6B)　从河东岸北行，沿弯道驶向世纪大道，在绿化带开口掉头。南返左转进创业路后，顺序为公交站、路口直行、人行横道、学校，再右转清源大街靠边停车。
+- [通用路线](https://felixlyfe.github.io/night-driving-exam/#generic)　保留原来的 3.1 公里虚拟街道。
+
+A、B 段各约 3.4 公里。两段的起终点相接，分别独立练习。建议对照[张小龙教练的六号线实车全程](https://www.douyin.com/video/7214391150025690427)查看，视频约 02:07 为南端掉头、04:25 为左转前等灯、06:50 为右转、07:18 附近为交接区域、09:08 为北端掉头、11:00 为返程左转路口。可另看[怡通驾校的路线讲解](https://www.douyin.com/video/7156153881137777951)、[博哥说考试 A 段](https://www.douyin.com/video/7171691604648971557)和[B 段](https://www.douyin.com/video/7172422478159990053)。视频仅链接到原发布页，播放可能需要登录。
+
+根据早期公开实车视频、教练讲解和[章丘周边路网](https://www.openstreetmap.org/#map=15/36.6805/117.4733)近似推绘，路名与间距参考 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。未取得考场现行官方轨迹。建筑为简化模型，掉头口、标牌、停靠点和里程为估算。超车和变道在本练习中固定编排，实际口令、点位和灯控可能变化。模拟路线、语音时机、速度目标、操作容差和评分仅供练习，以实际考试为准。
 
 ## 练习方式
 
@@ -26,7 +36,7 @@
 
 按住踏板持续操作。刹停时保持制动，踩油门后解除。转向采用辅助模式，驾驶者选择方向和时机，系统沿目标车道或弯道行驶并回正。转向灯打开后，点击观察并等待 3 秒，再按方向键确认变道或转弯。进入绿色停车区后踩刹车停稳，拉手刹再挂 P 挡。
 
-全程有 16 个道路操作阶段，包含直线、变道、路口、学校、公交站、超车、掉头、会车和停车等。项目选择参考[《机动车驾驶证申领和使用规定》第三十四条](https://www.beijing.gov.cn/zhengce/zhengcefagui/qtwj/202412/t20241231_3978134.html)及[《机动车驾驶培训教学大纲》](https://xxgk.mot.gov.cn/2020/jigou/ysfws/202203/P020220325521037894767.pdf)。游戏内从 100 分起评，达到 90 分显示练习达标。全程模式每个灯光错误扣 15 分，部分危险操作触发辅助制动。完成后可逐项查看扣分原因。
+通用路线有 16 个道路操作阶段，包含直线、变道、路口、学校、公交站、超车、掉头、会车和停车等。项目选择参考[《机动车驾驶证申领和使用规定》第三十四条](https://www.beijing.gov.cn/zhengce/zhengcefagui/qtwj/202412/t20241231_3978134.html)及[《机动车驾驶培训教学大纲》](https://xxgk.mot.gov.cn/2020/jigou/ysfws/202203/P020220325521037894767.pdf)。游戏内从 100 分起评，达到 90 分显示练习达标。全程模式每个灯光错误扣 15 分，部分危险操作触发辅助制动。完成后可逐项查看扣分原因。
 
 ## 灯光练习
 
@@ -45,4 +55,4 @@
 
 在仓库根目录运行 `python3 -m http.server 8000 --bind 127.0.0.1`，然后访问 `http://127.0.0.1:8000/`。这是纯静态页面，没有后端。中文语音由 Kokoro 合成，场景、音频和脚本都随页面发布，无需外部 CDN。
 
-渲染使用 Three.js r160，附带 [MIT 许可](drive/vendor/three-LICENSE.txt)。街区和交通模型分别在 `drive/city.js`、`drive/traffic.js`，路线几何与驾驶逻辑在 `drive/world.js` 和 `drive/sim.js`。
+渲染使用 Three.js r160，附带 [MIT 许可](drive/vendor/three-LICENSE.txt)。街区和交通模型分别在 `drive/city.js`、`drive/traffic.js`，通用路线与驾驶逻辑在 `drive/world.js` 和 `drive/sim.js`。城东路网几何及项目顺序在 `drive/chengdong.js`，路侧模型和三维场景在 `drive/avenue.js`、`drive/district.js`，路线示意图在 `drive/atlas.js`。
