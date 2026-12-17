@@ -24,6 +24,9 @@
   const limitAt=s=>(s>=370&&s<=474)||(s>=1150&&s<=1260)||(s>=2080&&s<=2170)?30:40;
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const curve=x=>x*x*(3-2*x);
+  // Pedal rates are changes in km/h per second of simulation time.
+  const tapTime=.24, fullBrake=.72, fullGas=1.25;
+  const ramp=(value,from,to)=>curve(clamp((value-from)/(to-from),0,1));
   const wheelAngle=s=>s>=848&&s<872?-62:s>=1446&&s<1474?70:s>=2480&&s<2500?-110:0;
   class DriveSession {
     constructor(part,events,route) {
@@ -46,7 +49,7 @@
       this.done=false;
       this.indicator=0;
       this.input={gas:false,brake:false};
-      this.taps={gas:0,brake:0};
+      this.pedalTime=0;
       this.move=null;
       this.turn=0;
       this.look=0;
@@ -92,19 +95,73 @@
       this.indicator=dir;
       this.since=this.t;
     }
-    release(){this.input.gas=this.input.brake=false;this.taps.gas=this.taps.brake=0;}
-    command(action,down=true){
-      if(this.done)return;
-      if(action==='gas'||action==='brake'){
-        this.input[action]=down;
-        if(!down)return;
-        this.taps[action]=this.t+(action==='gas'?.34:.21);
-        if(action==='brake'){
-          this.taps.gas=0;
-          if(this.speed<.05)this.held=true;
-        }
+    release(){
+      this.input.gas=this.input.brake=false;
+      this.pedalTime=0;
+    }
+    pedalRamp(age){
+      return ramp(age,tapTime,this.input.brake?fullBrake:fullGas);
+    }
+    get pressure(){
+      if(!this.input.brake&&!this.input.gas)return 0;
+      return .24+.76*this.pedalRamp(this.pedalTime);
+    }
+    changeSpeed(delta){
+      this.speed=clamp(this.speed+delta,0,55);
+      // Capture a full stop when braking to a displayed zero, including
+      // fractional remainders from a one-step tap at walking speed.
+      if(this.input.brake&&this.speed<.5){
+        this.speed=0;
+        this.held=true;
+      }
+    }
+    pedal(action,down){
+      if(this.input[action]===down)return;
+      const braking=action==='brake';
+      if(!down){
+        // Complete a short tap on key/finger up, even between renders.
+        // A cancelled press never gets this adjustment.
+        const remaining=Math.max(0,1-this.pedalTime/tapTime);
+        this.changeSpeed(braking?-remaining:remaining);
+        this.release();
         return;
       }
+      if(braking){
+        // Cancel the throttle. Releasing the brake cannot reapply it.
+        this.input.gas=false;
+        this.slowed=true;
+        if(this.speed===0)this.held=true;
+      }else{
+        if(this.input.brake||this.gear!=='D'||this.hand)return;
+        if(this.step.type==='start'&&!this.ready){
+          this.checkSignal();
+          this.ready=true;
+          this.shift(5.4,this.track?22:12);
+        }
+        this.held=false;
+      }
+      this.input[action]=true;
+      this.pedalTime=0;
+    }
+    driveSpeed(dt){
+      const {gas,brake}=this.input;
+      // Light rolling resistance makes it easier to keep a steady speed.
+      let rate=-.68+.42*ramp(this.speed,2,10);
+      if(gas||brake){
+        // First 240 ms give one speed step. Hold longer for a smooth ramp.
+        const age=this.pedalTime+dt/2;
+        // The last few km/h need less braking force. On a straight, ease
+        // off acceleration near cruising speed without enforcing a limit.
+        const maximum=brake?8+16*ramp(this.speed,4,23):6.6-2.4*ramp(this.speed,20,32);
+        rate=1/tapTime+(maximum-1/tapTime)*this.pedalRamp(age);
+        if(brake){rate=-rate;this.slowed=true;}
+        this.pedalTime+=dt;
+      }
+      this.changeSpeed(dt*rate);
+    }
+    command(action,down=true){
+      if(this.done)return;
+      if(action==='gas'||action==='brake')return this.pedal(action,down);
       if(!down)return;
       const dir=action==='left'?-1:1;
       switch(action){
@@ -180,21 +237,7 @@
       const walker=type==='cross'&&(!this.track||this.step.walker);
       const uturn=this.track?this.step.uturn:i===13;
       const until=this.step.until??goalEnd(i);
-      const brake=this.input.brake||this.taps.brake>this.t;
-      const gas=(this.input.gas||this.taps.gas>this.t)&&!brake;
-      const go=gas&&!this.hand&&this.gear==='D';
-      if(go&&type==='start'&&!this.ready) {
-        this.checkSignal();
-        this.ready=true;
-        this.shift(5.4,this.track?22:12);
-      }
-      if(go)this.held=false;
-      if(brake)this.slowed=true;
-      // Speed in km/h, distance in metres. Short pedal taps are deliberately
-      // usable on a phone, and a full stop activates brake hold.
-      const accel=brake?-16.5:go?7.6:-.56;
-      this.speed=clamp(this.speed+dt*accel,0,55);
-      if(brake&&this.speed===0)this.held=true;
+      this.driveSpeed(dt);
       this.s+=this.speed*dt/3.6;
       const s=this.s;
       this.over=this.speed>this.limit+.5?(this.over||0)+dt:0;

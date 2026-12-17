@@ -95,12 +95,17 @@ body[data-mode=drive] #view{height:clamp(373px,calc(100svh - 328px),700px)}
 #desk{padding:0 24px 22px}
 #guide{min-height:57px;gap:10px;font-size:16px;line-height:1.55;color:#dbeaf9}
 #repeat{min-width:36px;height:36px;color:var(--mint)}
-#controls{grid-template-columns:repeat(9,1fr);gap:10px}
+#controls{grid-template-columns:repeat(7,1fr) repeat(2,1.25fr);gap:10px}
 #controls button{position:relative;gap:4px;font-size:14px;height:clamp(91px,11.2svh,115px);user-select:none;touch-action:none;padding-top:5px}
 #controls button[data-act=gas]{color:var(--mint);background:linear-gradient(145deg,#204847,#163538);border-color:#397568}
 #controls button[data-act=brake]{color:#ffada6;background:linear-gradient(145deg,#4c303b,#332737);border-color:#784659}
 #controls .on,#controls button.push{background:#1e504e;border-color:#55eed0;color:#7bffde;box-shadow:0 0 14px #2dd4bf29}
 #controls button.push{transform:translateY(2px);filter:brightness(1.35)}
+#controls button[data-act=brake].push{background:#693746;border-color:#ff968e;color:#ffbbb3;box-shadow:0 0 14px #ef7b7429}
+#controls .pedalBtn{overflow:hidden}
+#controls .pedalBtn::after{content:"";position:absolute;bottom:0;left:0;width:100%;height:6px;background:currentColor;transform-origin:left;transform:scaleX(var(--pressure,0));pointer-events:none}
+#controls .pedalBtn small{font:500 .83em/1 Arial,sans-serif;margin-left:4px;opacity:.9}
+#controls .pedalBtn.push .pedal{background-color:currentColor}
 #controls kbd{position:absolute;top:7px;left:8px;color:#bccade;font:11px/1.2 ui-monospace,monospace}
 #controls svg{width:26px;height:27px}
 #controls b{height:27px;font:600 22px/27px Arial,sans-serif}

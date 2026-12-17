@@ -7,7 +7,7 @@
   <title>科目三模拟考试 · C2 自动挡 · 济南城东</title>
   <meta name="description" content="济南城东备考练习，C2 自动挡六号线 A、B 段模拟和通用路线。3D 道路驾驶、夜间灯光模拟、语音口令和逐项复盘。">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="drive/style.css?v=cd1">
+  <link rel="stylesheet" href="drive/style.css?v=pedal1">
 </head>
 <body data-mode="home">
 <svg xmlns="http://www.w3.org/2000/svg" class="definitions" aria-hidden="true"><defs>
@@ -122,13 +122,13 @@
         <button data-act="hand"><b>Ⓟ</b>手刹<kbd>H</kbd></button>
         <button data-act="left"><svg><use href="#back"/></svg>左打<kbd>←</kbd></button>
         <button data-act="right"><svg><use href="#forward"/></svg>右打<kbd>→</kbd></button>
-        <button data-act="brake"><b class="pedal"></b>刹车<kbd>↓</kbd></button>
-        <button data-act="gas"><b class="pedal"></b>油门<kbd>↑</kbd></button>
+        <button data-act="brake" class="pedalBtn" aria-label="刹车" title="轻点−1 km/h，长按逐渐加力"><b class="pedal"></b><span>刹车<small aria-hidden="true">−1</small></span><kbd>↓</kbd></button>
+        <button data-act="gas" class="pedalBtn" aria-label="油门" title="轻点+1 km/h，长按逐渐加力"><b class="pedal"></b><span>油门<small aria-hidden="true">+1</small></span><kbd>↑</kbd></button>
       </div>
     </section>
   </article>
   <footer id="foot">备考地点为济南市驾驶技能第二考场（城东驾考中心）。六号线根据早期实车视频及公开路网近似还原，路线和评分以实际考试为准。<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></footer>
-  <footer id="driveFoot" hidden>点按方向键选择变道或转弯，系统辅助回正。长按油门或刹车控制车速。</footer>
+  <footer id="driveFoot" hidden>轻点油门或刹车微调约 1 km/h，长按逐渐加力，松开滑行。点按左右方向键确认转向。</footer>
 </main>
 <dialog id="modal">
   <div class="modalTop"><h2 id="modalTitle"></h2><button aria-label="关闭" id="dismiss"><svg><use href="#close"/></svg></button></div>
@@ -139,7 +139,8 @@
       <h3>起步和停车</h3>
       <p>踩刹车后可挂 D 挡、松手刹。停车后拉手刹并挂 P 挡。为方便手机单手操作，刹停后会保持制动，踩油门解除。换挡用 G，手刹用 H。</p>
       <h3>行驶和观察</h3>
-      <p>长按 ↑ 加速，↓ 刹车，松开后缓慢滑行。Q、E 控制左右转向灯，V 观察周围。打灯后观察，等满 3 秒再执行对应操作。点击方向键 ← 或 → 确认方向，系统辅助完成转向并回正。</p>
+      <p>轻点油门 ↑ 或刹车 ↓，每次微调约 1 km/h。长按逐渐加力，踏板下方的彩条显示力度。松开后缓慢滑行。刹车优先，松开刹车后需重新按油门。</p>
+      <p>Q、E 控制左右转向灯，V 观察周围。打灯后观察，等满 3 秒再执行对应操作。点击方向键 ← 或 → 确认方向，系统辅助完成转向并回正。</p>
       <h3>练习评分</h3>
       <p>从 100 分开始，灯光错误、漏观察、打灯不足、未减速等会扣分，危险操作触发模拟制动。90 分及以上为本页练习达标。分项练习只评所选区间。</p>
       <p>路程、提示和扣分为本页模拟设定，仅用于熟悉操作流程。六号线 A、B 段参考公开实车视频，路名、点位和指令时机有估算。驾驶中点击左上角路名可暂停并查看路线图。通用路线为虚拟街道。</p>
@@ -159,7 +160,7 @@
 <script src="drive/district.js?v=cd1"></script>
 <script src="drive/atlas.js?v=cd1"></script>
 <script src="drive/world.js?v=cd1"></script>
-<script src="drive/sim.js?v=cd1"></script>
-<script src="drive/main.js?v=cd1"></script>
+<script src="drive/sim.js?v=pedal1"></script>
+<script src="drive/main.js?v=pedal1"></script>
 </body>
 </html>

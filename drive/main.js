@@ -78,7 +78,10 @@ function notice(message){
 function release(){
   pressed.clear();
   sim?.release();
-  controls.forEach(c=>c.classList.remove('push'));
+  for(const btn of controls){
+    btn.classList.remove('push');
+    btn.style.removeProperty('--pressure');
+  }
 }
 function change(value){
   quiet();release();mode=value;paused=false;redraw=true;last=0;
@@ -222,25 +225,30 @@ $('repeat').onclick=()=>{if(voice){unlock();speak(sim.step.clip);}else notice('�
 function down(action,id){
   if(mode!=='drive'||paused||pressed.has(id)||sim.done)return;
   if(context?.state!=='running')unlock();
+  // A keyboard and a finger can hold the same control at once.
+  const alreadyDown=Array.from(pressed.values()).includes(action);
   pressed.set(id,action);
+  if(alreadyDown&&(action==='gas'||action==='brake'))return;
   controls.find(c=>c.dataset.act===action)?.classList.add('push');
   sim.command(action);
   refresh();
 }
-function up(id){
+function up(id,cancelled=false){
   const action=pressed.get(id);
   if(!action)return;
   pressed.delete(id);
   if(Array.from(pressed.values()).includes(action))return;
   controls.find(c=>c.dataset.act===action)?.classList.remove('push');
-  sim?.command(action,false);
+  if(cancelled&&sim?.input[action])sim.release();
+  else sim?.command(action,false);
+  if(mode==='drive'&&!paused)refresh();
 }
 for(const btn of controls){
   btn.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;
     e.preventDefault();btn.setPointerCapture(e.pointerId);down(btn.dataset.act,e.pointerId);
   });
-  for(const name of ['pointerup','pointercancel','lostpointercapture'])btn.addEventListener(name,e=>up(e.pointerId));
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])btn.addEventListener(name,e=>up(e.pointerId,name!=='pointerup'));
   btn.addEventListener('contextmenu',e=>e.preventDefault());
   btn.addEventListener('click',e=>{
     if(!e.detail){down(btn.dataset.act,'enter');up('enter');}
@@ -269,7 +277,7 @@ function refresh(){
   if(sim.track)set('locationBtn',route+' · '+sim.track.locate(s)+'  ›');
   const waiting=step.signal&&sim.timeAtLight!==null&&sim.light==='red';
   set('distance',waiting?text+' · 红灯 '+Math.ceil(15-sim.t+sim.timeAtLight)+' s':text);set('limit',sim.limit);set('score',sim.score+' 分');set('meter',(s/1000).toFixed(2)+' km');
-  set('speed',Math.round(speed));set('gearInfo',gear);set('hint',sim.hint());
+  set('speed',speed>0?Math.max(1,Math.round(speed)):0);set('gearInfo',gear);set('hint',sim.hint());
   $('handInfo').hidden=!hand;
   $('arrowL').classList.toggle('lit',indicator===-1);
   $('arrowR').classList.toggle('lit',indicator===1);
@@ -283,6 +291,11 @@ function refresh(){
   const states={leftLight:indicator===-1,rightLight:indicator===1,look:!!look,gear:gear==='D',hand};
   for(const btn of controls){
     const act=btn.dataset.act;
+    if(act==='gas'||act==='brake'){
+      const active=sim.input[act];
+      btn.classList.toggle('push',active);
+      btn.style.setProperty('--pressure',active?sim.pressure.toFixed(3):'0');
+    }
     if(act in states){
       btn.classList.toggle('on',states[act]);btn.setAttribute('aria-pressed',String(states[act]));
     }
