@@ -114,6 +114,16 @@
       this.release();
       this.cruiseSpeed=this.speed;
     }
+    get cruiseSetting(){
+      return this.cruiseSpeed===null?null:Math.max(1,Math.round(this.cruiseSpeed));
+    }
+    adjustCruise(delta){
+      if(this.cruiseSpeed===null)return;
+      // Step from the displayed target, not the current road speed. An
+      // untouched cruise setting retains its original fractional speed.
+      const next=this.cruiseSetting+delta;
+      if(next>=1&&next<=55)this.cruiseSpeed=next;
+    }
     pedalRamp(age){
       return ramp(age,tapTime,this.input.brake?fullBrake:fullGas);
     }
@@ -162,9 +172,10 @@
     driveSpeed(dt){
       const {gas,brake}=this.input;
       if(this.cruiseSpeed!==null&&!gas&&!brake){
-        // After a throttle override, ease back to the target without
-        // simulating a brake press or satisfying a graded braking task.
-        this.speed=Math.max(this.cruiseSpeed,this.speed-2.4*dt);
+        // Approach a new target or recover from a throttle override.
+        // Reducing the target never counts as a graded brake press.
+        const gap=this.cruiseSpeed-this.speed;
+        this.speed+=clamp(gap,-2.4*dt,2.4*dt);
         return;
       }
       // Light rolling resistance makes it easier to keep a steady speed.
@@ -188,6 +199,8 @@
       const dir=action==='left'?-1:1;
       switch(action){
         case 'cruise':this.toggleCruise();break;
+        case 'cruiseUp':this.adjustCruise(1);break;
+        case 'cruiseDown':this.adjustCruise(-1);break;
         case 'leftLight':this.signal(-1);break;
         case 'rightLight':this.signal(1);break;
         case 'look':

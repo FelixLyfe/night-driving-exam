@@ -7,7 +7,7 @@
   <title>科目三模拟考试 · C2 自动挡 · 济南城东</title>
   <meta name="description" content="济南城东备考练习，C2 自动挡六号线 A、B 段模拟和通用路线。3D 道路驾驶、夜间灯光模拟、语音口令和逐项复盘。">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="drive/style.css?v=cruise1">
+  <link rel="stylesheet" href="drive/style.css?v=cruise2">
 </head>
 <body data-mode="home">
 <svg xmlns="http://www.w3.org/2000/svg" class="definitions" aria-hidden="true"><defs>
@@ -116,10 +116,14 @@
       <div id="guide">
         <span id="hint"></span>
         <button id="repeat" title="重播口令" aria-label="重播口令"><svg><use href="#audio"/></svg></button>
-        <button id="cruise" data-act="cruise" aria-label="定速巡航" aria-pressed="false" aria-keyshortcuts="C" title="按 C 保持当前车速，再按或踩刹车解除">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19a10 10 0 1 1 16 0M5 12h1m12 0h1M7 7l1 1m4-3v1m.9 7 4.6-5.8"/><circle cx="12" cy="14.5" r="1.7"/></svg>
-          <span id="cruiseLabel" aria-live="polite">定速巡航</span><kbd>C</kbd>
-        </button>
+        <div id="cruiseControls" role="group" aria-label="巡航调速">
+          <button id="cruiseDown" class="cruiseStep" data-act="cruiseDown" aria-label="巡航设定速度降低 1 km/h" aria-keyshortcuts="-" title="巡航减速 1 km/h（−）" disabled>−</button>
+          <button id="cruise" data-act="cruise" aria-label="定速巡航" aria-pressed="false" aria-keyshortcuts="C" title="按 C 保持当前车速，再按或踩刹车解除">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19a10 10 0 1 1 16 0M5 12h1m12 0h1M7 7l1 1m4-3v1m.9 7 4.6-5.8"/><circle cx="12" cy="14.5" r="1.7"/></svg>
+            <span id="cruiseLabel" aria-live="polite">定速巡航</span><kbd>C</kbd>
+          </button>
+          <button id="cruiseUp" class="cruiseStep" data-act="cruiseUp" aria-label="巡航设定速度提高 1 km/h" aria-keyshortcuts="+ =" title="巡航加速 1 km/h（+）" disabled>+</button>
+        </div>
       </div>
       <div id="controls">
         <button data-act="leftLight"><svg><use href="#switch"/></svg>左灯<kbd>Q</kbd></button>
@@ -135,7 +139,7 @@
     </section>
   </article>
   <footer id="foot">备考地点为济南市驾驶技能第二考场（城东驾考中心）。六号线根据早期实车视频及公开路网近似还原，路线和评分以实际考试为准。<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></footer>
-  <footer id="driveFoot" hidden>轻点油门或刹车微调约 1 km/h，长按逐渐加力。按 C 定速巡航，再按或踩刹车解除。</footer>
+  <footer id="driveFoot" hidden>轻点油门或刹车微调约 1 km/h，长按逐渐加力。按 C 开启巡航，用 − / + 每次调节 1 km/h，再按 C 或踩刹车解除。</footer>
 </main>
 <dialog id="modal">
   <div class="modalTop"><h2 id="modalTitle"></h2><button aria-label="关闭" id="dismiss"><svg><use href="#close"/></svg></button></div>
@@ -149,7 +153,8 @@
       <p>轻点油门 ↑ 或刹车 ↓，每次微调约 1 km/h。长按逐渐加力，踏板下方的彩条显示力度。松开后缓慢滑行。刹车优先，松开刹车后需重新按油门。</p>
       <p>Q、E 控制左右转向灯，V 观察周围。打灯后观察，等满 3 秒再执行对应操作。点击方向键 ← 或 → 确认方向，系统辅助完成转向并回正。</p>
       <h3>定速巡航</h3>
-      <p>挂 D 挡行驶时，点击「定速巡航」或按 C 保持当前车速。绿色按钮显示设定速度。再踩油门可临时提速，松开后会逐渐回到设定速度。再按 C 或踩刹车立即解除，松开刹车后需手动重新开启。</p>
+      <p>挂 D 挡行驶时，点击「定速巡航」或按 C 保持当前车速。绿色按钮显示设定速度。点击两侧的「−」「+」或按键盘上的减号、加号键，每次调整 1 km/h。可连续点击，实际车速会平顺跟上。</p>
+      <p>踩油门可临时提速，松开后会逐渐回到最新设定速度。再按 C 或踩刹车立即解除，松开刹车后需手动重新开启。</p>
       <p>巡航不会根据限速、路口或前车自动减速。需要减速或让行时请主动刹车。</p>
       <h3>练习评分</h3>
       <p>从 100 分开始，灯光错误、漏观察、打灯不足、未减速等会扣分，危险操作触发模拟制动。90 分及以上为本页练习达标。分项练习只评所选区间。</p>
@@ -170,7 +175,7 @@
 <script src="drive/district.js?v=cd1"></script>
 <script src="drive/atlas.js?v=cd1"></script>
 <script src="drive/world.js?v=cd1"></script>
-<script src="drive/sim.js?v=cruise1"></script>
-<script src="drive/main.js?v=cruise1"></script>
+<script src="drive/sim.js?v=cruise2"></script>
+<script src="drive/main.js?v=cruise2"></script>
 </body>
 </html>
