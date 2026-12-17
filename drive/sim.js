@@ -41,6 +41,7 @@
       this.s=this.course[i].start;
       this.t=0;
       this.speed=i===0?0:23;
+      this.cruiseSpeed=null;
       this.gear=i===0?'P':'D';
       this.hand=i===0;
       this.held=false;
@@ -99,6 +100,20 @@
       this.input.gas=this.input.brake=false;
       this.pedalTime=0;
     }
+    toggleCruise(){
+      if(this.cruiseSpeed!==null){
+        this.cruiseSpeed=null;
+        return;
+      }
+      if(this.input.brake)return this.info('请先松开刹车，再开启巡航');
+      if(this.speed<=0||this.gear!=='D'||this.hand||this.held){
+        return this.info('挂 D 挡起步后，可按当前车速巡航');
+      }
+      // Capture the exact speed, even if the driver is still holding gas.
+      // Releasing that key later must not add a tap to the captured speed.
+      this.release();
+      this.cruiseSpeed=this.speed;
+    }
     pedalRamp(age){
       return ramp(age,tapTime,this.input.brake?fullBrake:fullGas);
     }
@@ -127,7 +142,8 @@
         return;
       }
       if(braking){
-        // Cancel the throttle. Releasing the brake cannot reapply it.
+        // Neither cruise nor the throttle re-engages on brake release.
+        this.cruiseSpeed=null;
         this.input.gas=false;
         this.slowed=true;
         if(this.speed===0)this.held=true;
@@ -145,6 +161,12 @@
     }
     driveSpeed(dt){
       const {gas,brake}=this.input;
+      if(this.cruiseSpeed!==null&&!gas&&!brake){
+        // After a throttle override, ease back to the target without
+        // simulating a brake press or satisfying a graded braking task.
+        this.speed=Math.max(this.cruiseSpeed,this.speed-2.4*dt);
+        return;
+      }
       // Light rolling resistance makes it easier to keep a steady speed.
       let rate=-.68+.42*ramp(this.speed,2,10);
       if(gas||brake){
@@ -165,6 +187,7 @@
       if(!down)return;
       const dir=action==='left'?-1:1;
       switch(action){
+        case 'cruise':this.toggleCruise();break;
         case 'leftLight':this.signal(-1);break;
         case 'rightLight':this.signal(1);break;
         case 'look':
@@ -214,6 +237,7 @@
       this.move={from:this.lane,to,length,at:this.s};
     }
     stopAt(s,message){
+      this.cruiseSpeed=null;
       this.s=s;
       this.speed=0;this.held=true;
       this.release();
@@ -227,6 +251,7 @@
     finish(){
       if(this.done)return;
       this.done=true;
+      this.cruiseSpeed=null;
       this.release();
       this.events.finish(this);
     }
@@ -281,7 +306,10 @@
       if(type==='turn'&&s>=goal-8&&s<=until&&this.speed>(uturn?15:25))this.fault('转弯时车速过快',10);
       if(type==='turn'&&this.ready&&s>=until)this.cancelSignal();
       if(uturn&&s>=until)this.lane=5.4;
-      if(uturn&&s>=goal-1&&s<until)this.speed=Math.min(this.speed,15);
+      if(uturn&&s>=goal-1&&s<until&&this.speed>15){
+        this.cruiseSpeed=null;
+        this.speed=15;
+      }
       this.turn=0;
       if(this.move){
         const m=this.move;

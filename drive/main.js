@@ -5,8 +5,8 @@ const embeddedLights='';
 const soundURL=id=>'drive/audio/'+id+'.mp3';
 const modal=$('modal');
 const frame=$('lightFrame');
-const controls=Array.from($('controls').querySelectorAll('button'));
-const assignments={ArrowUp:'gas',ArrowDown:'brake',ArrowLeft:'left',ArrowRight:'right',w:'gas',s:'brake',a:'left',d:'right',q:'leftLight',e:'rightLight',v:'look',g:'gear',h:'hand'};
+const controls=Array.from($('desk').querySelectorAll('button[data-act]'));
+const assignments={ArrowUp:'gas',ArrowDown:'brake',ArrowLeft:'left',ArrowRight:'right',w:'gas',s:'brake',a:'left',d:'right',q:'leftLight',e:'rightLight',v:'look',c:'cruise',g:'gear',h:'hand'};
 const pressed=new Map();
 const labels={all:'道路驾驶',lane:'直线与变道',cross:'路口与转弯',pass:'超车与掉头',park:'靠边停车'};
 const routeNames={'6A':'六号线 A 段','6B':'六号线 B 段',generic:'通用路线'};
@@ -267,6 +267,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 function set(id,value){
   if($(id).textContent!==String(value))$(id).textContent=String(value);
 }
+const displayedSpeed=value=>value>0?Math.max(1,Math.round(value)):0;
 function refresh(){
   const {step,s,speed,gear,hand,indicator,look}=sim;
   const dist=Math.ceil(sim.distance);
@@ -277,7 +278,10 @@ function refresh(){
   if(sim.track)set('locationBtn',route+' · '+sim.track.locate(s)+'  ›');
   const waiting=step.signal&&sim.timeAtLight!==null&&sim.light==='red';
   set('distance',waiting?text+' · 红灯 '+Math.ceil(15-sim.t+sim.timeAtLight)+' s':text);set('limit',sim.limit);set('score',sim.score+' 分');set('meter',(s/1000).toFixed(2)+' km');
-  set('speed',speed>0?Math.max(1,Math.round(speed)):0);set('gearInfo',gear);set('hint',sim.hint());
+  const cruising=sim.cruiseSpeed!==null;
+  set('cruiseLabel',cruising?'巡航 '+displayedSpeed(sim.cruiseSpeed):'定速巡航');
+  $('speed').classList.toggle('cruising',cruising);
+  set('speed',displayedSpeed(speed));set('gearInfo',gear);set('hint',sim.hint());
   $('handInfo').hidden=!hand;
   $('arrowL').classList.toggle('lit',indicator===-1);
   $('arrowR').classList.toggle('lit',indicator===1);
@@ -288,7 +292,7 @@ function refresh(){
   $('cockpit').hidden=Math.abs(look)>1.5;
   $('observeTag').hidden=Math.abs(look)<.02;
   set('observeTag',Math.abs(look)>1.5?(look>0?'左后方观察':'右后方观察'):'左右观察');
-  const states={leftLight:indicator===-1,rightLight:indicator===1,look:!!look,gear:gear==='D',hand};
+  const states={cruise:cruising,leftLight:indicator===-1,rightLight:indicator===1,look:!!look,gear:gear==='D',hand};
   for(const btn of controls){
     const act=btn.dataset.act;
     if(act==='gas'||act==='brake'){

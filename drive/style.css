@@ -94,7 +94,12 @@ body[data-mode=drive] #view{height:clamp(373px,calc(100svh - 328px),700px)}
 #progressTrack i{display:block;height:100%;background:var(--mint);transform-origin:left}
 #desk{padding:0 24px 22px}
 #guide{min-height:57px;gap:10px;font-size:16px;line-height:1.55;color:#dbeaf9}
-#repeat{min-width:36px;height:36px;color:var(--mint)}
+#repeat{min-width:36px;height:36px;color:var(--mint);margin-left:auto}
+#cruise{flex:none;width:142px;min-height:40px;border-radius:11px;border:1px solid #4b6483;background:#20334b;color:#d4e8ff;font-size:14px;gap:7px;touch-action:none;font-variant-numeric:tabular-nums}
+#cruise kbd{border:1px solid currentColor;border-radius:4px;padding:1px 5px;font:12px/1.3 ui-monospace,monospace;opacity:.8}
+#cruise.on{background:#194b47;border-color:#62eaca;color:#8bffe4}
+#cruise.push{filter:brightness(1.3)}
+#speed.cruising{color:var(--mint)}
 #controls{grid-template-columns:repeat(7,1fr) repeat(2,1.25fr);gap:10px}
 #controls button{position:relative;gap:4px;font-size:14px;height:clamp(91px,11.2svh,115px);user-select:none;touch-action:none;padding-top:5px}
 #controls button[data-act=gas]{color:var(--mint);background:linear-gradient(145deg,#204847,#163538);border-color:#397568}
@@ -130,6 +135,7 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
 @media(hover:hover){button:hover{filter:brightness(1.17)}.options button:hover{border-color:var(--mint);transform:translateY(-2px)}}
 @media(max-width:1060px){
   .wrap{width:calc(100% - 48px)}#shortcuts{padding:18px 20px 23px}.options{gap:10px}.options button{font-size:15px}
+  #cruise{width:102px}#cruise kbd{display:none}
   #controls{gap:7px}#controls kbd{display:none}#desk{padding:0 14px 17px}
   #preparing{padding:22px;flex-wrap:wrap}
 }
@@ -151,7 +157,8 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
   #controls button{grid-column:span 2;height:72px;gap:3px;font-size:13px;padding:0;border-radius:12px}
   #controls button:nth-child(6),#controls button:nth-child(7){grid-column:span 2}
   #controls button:nth-child(n+8){grid-column:span 3}
-  #guide{font-size:14px;min-height:62px;padding-block:5px}#desk{padding:0 11px 15px}
+  #cruise{width:88px;font-size:13px;gap:4px}#cruise svg{width:17px}
+  #guide{gap:5px;font-size:14px;min-height:62px;padding-block:5px}#desk{padding:0 11px 15px}
   .task,.meta{gap:8px}.task strong{font-size:15px}.task div span,.meta small{font-size:12px;margin-top:2px}#taskArrow{font-size:25px}.meta{min-width:105px}.meta div span{font-size:14px}#limit{font-size:18px;width:36px;height:36px;border-width:3px}
   #gearInfo,#handInfo{top:40%;font-size:18px}.notice{top:23%;font-size:13px;padding:7px 10px;white-space:normal;width:max-content}
   .cluster{padding-top:9px}.dial b{font-size:29px}
@@ -163,6 +170,10 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
   .brand{font-size:17px}.brand svg{width:28px;height:28px}body[data-mode=drive] .brand small{display:none}
   .tool i{margin:0;width:30px;height:18px}.tool i:after{width:12px}.tool[aria-checked=false] i:after{transform:translateX(-12px)}
 }
+@media(max-width:365px){
+  #cruise{width:65px;font-size:12px}#cruise svg{display:none}
+  #repeat{min-width:32px}#guide{gap:4px;font-size:13px}
+}
 @media(max-height:680px) and (max-width:760px){
   header,body[data-mode=drive] header{height:50px}#view{height:285px}body[data-mode=drive] #view{height:calc(100svh - 263px);min-height:250px}
   #controls button{height:57px}#controls svg{height:22px}#guide{font-size:13px;min-height:52px}
@@ -173,6 +184,7 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
   .wrap{width:calc(100% - 24px)}header,body[data-mode=drive] header{height:45px}.brand{font-size:16px}.brand svg{width:26px;height:26px}
   body[data-mode=drive] #view{height:calc(100svh - 165px);min-height:165px}
   #controls{display:flex;gap:5px}#controls button{flex:1;height:57px;font-size:11px;padding:0;border-radius:9px}#controls svg,#controls b{height:21px;line-height:21px;font-size:17px}
+  #cruise{min-height:32px;font-size:12px;width:85px}
   #guide{min-height:38px;font-size:12px;padding:0}#desk{padding:0 10px 10px}#driveFoot{display:none}
   .task,.meta{padding:6px 10px;top:10px}.task strong{font-size:14px}.task div span,.meta small{font-size:11px}.meta div span{font-size:14px}#taskArrow{font-size:24px}
   #cockpit{height:69px}.cluster{padding-top:6px}.dial b{font-size:22px}#wheel{top:70%}#handInfo,#gearInfo{font-size:16px}
