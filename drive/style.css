@@ -75,6 +75,13 @@ body[data-mode=drive] #view{height:clamp(373px,calc(100svh - 328px),700px)}
 .meta.fast div span{color:#ff9898}
 .notice,#observeTag{z-index:2;top:26%;left:50%;transform:translateX(-50%);font-weight:550;color:#ffe4b9;background:#38241de8;white-space:nowrap;max-width:96%;text-align:center;font-size:15px;line-height:1.5;padding:10px 16px}
 #observeTag{top:auto;bottom:20px;color:var(--mint);background:#06182bd9}
+#observeTag.traffic{bottom:clamp(120px,27%,185px);display:flex;align-items:center;gap:8px;border-radius:12px;background:#081c2cef;color:#96f4de;padding:8px 14px;font-size:14px}
+#observeTag.traffic::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 9px currentColor}
+#observeTag.traffic.closeCar{color:#ffcb81;background:#352414f2}
+@media(max-width:760px){#observeTag.traffic{bottom:109px;font-size:12px;padding:6px 10px}}
+@media(max-height:680px){#observeTag.traffic{bottom:88px}}
+@media(max-height:535px) and (orientation:landscape){#observeTag.traffic{bottom:8px;left:12px;transform:none;font-size:12px}}
+#observeTag.traffic.looking{bottom:16px}
 #cockpit{position:absolute;bottom:0;left:0;width:100%;height:clamp(104px,23%,176px);isolation:isolate}
 #cockpit:before,#cockpit:after{content:"";position:absolute;width:24%;height:160%;top:-106%;background:linear-gradient(115deg,#0d1521,#273545 68%,#536479 71%,#1c2834 72%);clip-path:polygon(0 0,36% 100%,0 100%);opacity:.88}
 #cockpit:before{left:0}

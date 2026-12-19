@@ -123,7 +123,8 @@ window.createDriveWorld = function(canvas) {
   }
   strip(0,96,0,1104,[720,956]);
   strip(120,-860,PI/2,864,[120,720]);
-  strip(-600,-740,0,1296,[120,1140]);
+  // Keep the straight road beyond the turn under approaching traffic.
+  strip(-600,-740,0,1392,[120,1140]);
   function intersection(x,z,through=false){
     const root=put(new T.Group(),x,0,z);
     if(through) {
@@ -159,7 +160,7 @@ window.createDriveWorld = function(canvas) {
   }
   streets(0,96,0,1104,[720,956],0);
   streets(120,-860,PI/2,864,[120,720],1);
-  streets(-600,-740,0,1296,[120,1140],2);
+  streets(-600,-740,0,1392,[120,1140],2);
   function refreshBlocks(x,z){
     for(const b of blocks) {
       const visible=(b.x-x)**2+(b.z-z)**2<220**2;
@@ -200,6 +201,72 @@ window.createDriveWorld = function(canvas) {
   function move(obj,s,l,rot=0){
     const p=pose(s,l);obj.position.set(p.x,0,p.z);obj.rotation.y=p.a+rot;
   }
+  // A through vehicle stays on the road it entered. In particular, it must
+  // not follow the learner's U-turn or jump carriageways at the opening.
+  function trafficPose({kind,s,lane,origin},track){
+    const opposing=kind==='oncoming';
+    if(track){
+      // The outer lane on Chuangye Road turns right at its end.
+      if(!opposing&&origin>=track.west)return track.pose(s,lane);
+      const inbound=!opposing&&origin>=track.back;
+      const d=track.tip+(inbound?track.back-s:s-track.u);
+      if(d< -253||d>1661)return null;
+      return Chengdong.street(track.first,d,Chengdong.median+lane,opposing||inbound);
+    }
+    // Straight extensions of the three generic roads stop at the map edge.
+    if(opposing)return s<1343||s>2729?null:{x:-600-lane,z:600-s,a:PI};
+    if(s>(origin<848?1005:origin<1446?1601:2729))return null;
+    const p=pose(origin,lane);
+    p.x-=(s-origin)*sin(p.a);
+    p.z-=(s-origin)*cos(p.a);
+    return p;
+  }
+  const activeCars=new Map();
+  const colors=[0x276cbc,0xf2b135,0xf5f7fa,0x1a897e,0x784579];
+  const spareCars=colors.map(()=>[]);
+  function renderTraffic(state,track){
+    const vehicles=state.flow?.cars||[];
+    for(const [id,model] of activeCars){
+      if(vehicles.some(v=>v.id===id))continue;
+      scene.remove(model);
+      spareCars[id%colors.length].push(model);
+      activeCars.delete(id);
+    }
+    for(const vehicle of vehicles){
+      let model=activeCars.get(vehicle.id);
+      if(!model){
+        const color=vehicle.id%colors.length;
+        model=spareCars[color].pop()||traffic.car(colors[color]);
+        activeCars.set(vehicle.id,model);
+        scene.add(model);
+      }
+      const p=trafficPose(vehicle,track);
+      model.visible=!!p;
+      if(!p)continue;
+      model.position.set(p.x,0,p.z);
+      model.rotation.y=p.a;
+    }
+  }
+  // Let existing background cars drive out of view at their own speed.
+  // Only simulated vehicles enter the opposing lanes near the U-turn.
+  let stream,approach,departure;
+  function trafficBoundary(state,track){
+    const {s,t}=state,opening=track?.u??2480,exit=track?.back??2500;
+    const speed=track?7.7:8;
+    if(stream!==state.flow){
+      stream=state.flow;
+      approach=departure=null;
+      mirrorTime=-1;
+    }
+    if(!state.flow||s<opening-250)return 0;
+    if(s<opening){
+      approach??=t;
+      return 55+(t-approach)*speed;
+    }
+    if(s<exit)return Infinity;
+    departure??=t;
+    return 165-(t-departure)*speed;
+  }
   const shade=mat(0x12263a,{map:paint(256,128,(c,w,h)=>{
     const g=c.createLinearGradient(0,0,w,0);
     g.addColorStop(0,'#fff');g.addColorStop(1,'#ffffff00');
@@ -239,7 +306,9 @@ window.createDriveWorld = function(canvas) {
     generic.visible=!track;
     if(track&&!district)district=createDistrict({T,scene,traffic,mat,paint,put,paving,flat,asphalt,lines,arrow});
     if(district)district.root.visible=!!track;
-    if(track)district.render(state,p,outside);
+    renderTraffic(state,track);
+    const boundary=trafficBoundary(state,track);
+    if(track)district.render(state,p,outside,boundary);
     else {heroCar.visible=outside;move(heroCar,s,lane);}
     const portrait=camera.aspect<1.18;
     if(home) {
@@ -254,6 +323,9 @@ window.createDriveWorld = function(canvas) {
       target.set(p.x,.72,p.z);
     } else {
       camera.fov=portrait?71:clamp(99/camera.aspect,45,65);
+      // Keep an adjacent car in sight even on a narrow portrait display.
+      if(look&&state.isUTurn&&!state.committed)camera.fov=portrait?55:38;
+      else if(look&&portrait)camera.fov=clamp(Math.atan(.84/camera.aspect)*360/PI,71,105);
       const a=p.a+turn;
       const offset=look?0:-.33;
       camera.position.set(p.x+cos(a)*offset,1.46,p.z-sin(a)*offset);
@@ -282,11 +354,15 @@ window.createDriveWorld = function(canvas) {
       cars.forEach((o,i)=>{
         const n=outside?32+i*47:((i*75+300-(t*8+s)%375+375)%375)-62;
         const dist=s+n;
-        o.visible=(dist<830||dist>895)&&(dist<1425||dist>1495)&&(dist<2445||dist>2535);
-        if(s>2340&&s<2600)o.visible=false;
+        o.visible=(dist<830||dist>895)&&(dist<1425||dist>1495)&&
+          (s<2480?dist<2480-boundary:dist>2500+boundary);
         if(s>350&&s<460&&dist<525)o.visible=false;
-        if(s>2500 && dist>=2040 && dist<=2280)o.visible=false;
-        if(o.visible)move(o,dist,i%2?-1.8:-5.4,PI);
+        if(!o.visible)return;
+        const l=i%2?1.8:5.4;
+        if(s>=2500){
+          o.position.set(-600+l,0,dist-4380);
+          o.rotation.y=0;
+        }else move(o,dist,-l,PI);
       });
     }
     const showMirror=!!mirror && !outside && view!=='inside' && !look && ch>=258;

@@ -288,6 +288,35 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 function set(id,value){
   if($(id).textContent!==String(value))$(id).textContent=String(value);
 }
+function renderObservation(){
+  const tag=$('observeTag');
+  const active=sim.watchingTraffic;
+  tag.hidden=!active&&Math.abs(sim.look)<.02;
+  if(tag.hidden)return;
+  tag.classList.toggle('traffic',active);
+  tag.classList.toggle('looking',!!sim.look);
+  if(!active){
+    set('observeTag',Math.abs(sim.look)>1.5?(sim.look>0?'左后方观察':'右后方观察'):'左右观察');
+    return;
+  }
+  const {blocked,car,gap}=sim.flow.read(sim);
+  const side=sim.step.dir<0?'左':'右';
+  tag.classList.toggle('closeCar',blocked);
+  const metres=Math.round(Math.abs(gap))+' m';
+  let text;
+  if(!car)text=(sim.isUTurn?'对向':side+'侧')+' · 暂无近车';
+  else if(sim.isUTurn){
+    text=gap>0?'对向来车 · 距掉头口 '+metres+(car.v>.5?' · 约 '+(gap/car.v).toFixed(1)+' 秒':''):'对向车辆正在通过';
+  }else if(Math.abs(gap)<4){
+    text=side+'侧有车并行 · 暂勿变道';
+  }else{
+    const where=gap<0?'后方':'前方';
+    const approaching=(car.v-sim.speed/3.6)*(gap<0?1:-1);
+    const motion=Math.abs(approaching)<.3?'车距稳定':approaching>0?'正在接近':'逐渐远离';
+    text=(car.kind==='slow'?'被超车辆':side+where)+' · '+metres+' · '+motion;
+  }
+  set('observeTag',text);
+}
 function refresh(){
   const {step,s,displaySpeed,gear,hand,indicator,look}=sim;
   const dist=Math.ceil(sim.distance);
@@ -311,9 +340,8 @@ function refresh(){
   $('wheel').style.setProperty('--angle',(sim.wheel||0)+'deg');
   $('progressTrack').firstElementChild.style.transform='scaleX('+Math.min(1,s/sim.length)+')';
   $('notice').hidden=sim.t>=tipUntil;
-  $('cockpit').hidden=Math.abs(look)>1.5;
-  $('observeTag').hidden=Math.abs(look)<.02;
-  set('observeTag',Math.abs(look)>1.5?(look>0?'左后方观察':'右后方观察'):'左右观察');
+  $('cockpit').hidden=Math.abs(look)>1.5||!!(look&&sim.watchingTraffic);
+  renderObservation();
   const states={cruise:cruising,leftLight:indicator===-1,rightLight:indicator===1,look:!!look,gear:gear==='D',hand};
   for(const btn of controls){
     const act=btn.dataset.act;

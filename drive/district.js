@@ -265,7 +265,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
     obj.position.set(p.x,0,p.z);obj.rotation.y=p.a+offset;
   }
   let lastX=1e6,lastZ=1e6;
-  function render(state,p,outside){
+  function render(state,p,outside,boundary=0){
     const {route,s,step,t}=state,track=tracks[route],A=route==='6A';
     const {first,last,west,right,tip,back,u,tail}=track;
     if(abs(p.x-lastX)+abs(p.z-lastZ)>12){
@@ -291,8 +291,9 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
     cars.forEach((o,i)=>{
       const phase=i*73+40+(reverse?1:-1)*t*7.7-d;
       const dist=(phase%365+365)%365-170+d;
-      o.visible=!(gaps[rd].some(([n])=>abs(dist-n)<24)||rd==='cross'&&
-        (dist>width-27||dist<30||abs(dist-345)<27)||abs(s-u)<95||abs(s-back)<90||abs(s-west)<50||abs(s-right)<57);
+      const junction=gaps[rd].some(([n])=>abs(dist-n)<24&&(rd!==first||abs(n-tip)>250));
+      o.visible=!(rd===first&&dist>=tip-boundary||junction||rd==='cross'&&
+        (dist>width-27||dist<30||abs(dist-345)<27)||abs(s-west)<50||abs(s-right)<57);
       if(o.visible)move(o,street(rd,dist,(rd==='cross'?0:median)+(i%2?1.8:5.4),!reverse));
     });
   }
