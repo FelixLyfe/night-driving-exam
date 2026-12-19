@@ -61,11 +61,12 @@ const prepSteps=[
   [0,'调整座椅和后视镜','确认坐姿和视野合适，系好安全带。','系安全带']
 ];
 let mode='home',sim=null,world,part,full=false,prep=0,lightReport=[],orbit=0;
-let drill=null;
+let drill=null,graphicsIssue='';
+const canDrive=()=>!!world&&!graphicsIssue;
 const drillMode=()=>training==='learn'?'learn':'practice';
-const records=createHistoryView({showModal,startDrill,drillMode,canDrive:()=>!!world,routeNames,trainingNames,labels});
+const records=createHistoryView({showModal,startDrill,drillMode,canDrive,routeNames,trainingNames,labels});
 let panelType='',paused=false,last=0,tipUntil=0,queued=false;
-let context,source,request=0,voice=true;
+let context,source,fetching,request=0,voice=true;
 const buffers=new Map();
 function readPref(){
   try{voice=localStorage.getItem('night-exam-voice')!=='off';}catch{}
@@ -80,22 +81,39 @@ function unlock(){
 }
 function quiet(){
   ++request;
+  fetching?.abort();
+  fetching=null;
   try{source?.stop();}catch{}
   source=null;
 }
+async function loadClip(id){
+  // Cache only completed clips. A retry must not wait on a stalled request.
+  const controller=fetching=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),4000);
+  try{
+    const response=await fetch(soundURL(id),{signal:controller.signal});
+    if(!response.ok)throw Error('Audio not found');
+    const buffer=await context.decodeAudioData(await response.arrayBuffer());
+    buffers.set(id,buffer);
+    return buffer;
+  }finally{
+    clearTimeout(timer);
+    if(fetching===controller)fetching=null;
+  }
+}
 async function speak(id){
   quiet();
-  if(!voice||id==null||!context)return;
+  if(!voice||id==null)return;
   const ticket=request;
   try{
-    if(!buffers.has(id))buffers.set(id,fetch(soundURL(id)).then(raw=>raw.arrayBuffer()).then(raw=>context.decodeAudioData(raw)));
-    const sound=await buffers.get(id);
+    if(!context)throw Error('Audio unavailable');
+    const sound=buffers.get(id)||await loadClip(id);
     if(ticket!==request||!voice)return;
     source=context.createBufferSource();
     source.buffer=sound;
     source.connect(context.destination);source.start();
   }catch{
-    buffers.delete(id);if(mode==='drive'&&ticket===request)notice('语音暂时不可用，请看屏幕提示');
+    if(mode==='drive'&&ticket===request)notice('语音暂时不可用，请看屏幕提示');
   }
 }
 let faultAt=null;
@@ -130,6 +148,8 @@ function change(value){
   $('driveFoot').hidden=value!=='drive'||exam;
   $('pauseBtn').hidden=value!=='drive';
   $('lightBox').hidden=value!=='lights';
+  document.querySelector('header').inert=document.querySelector('main').inert=value==='lights';
+  $('loading').hidden=value!=='prep'||canDrive();
   if(frame){
     clearTimeout(lightTimer);
     frame.remove();frame=null;
@@ -138,7 +158,7 @@ function change(value){
   if(modal.open)modal.close();
   // Return keyboard events from the embedded light test to the driving page.
   if(value==='drive')$('world').focus({preventScroll:true});
-  else if(value==='home')$('begin').focus({preventScroll:true});
+  else if(value==='home')$(canDrive()?'begin':'lampFallback').focus({preventScroll:true});
   window.scrollTo(0,0);
 }
 function home(){
@@ -156,6 +176,7 @@ function leave(){
   if(reviewing)records.mistakes();
 }
 function startDrill(item,targetRoute){
+  if(item.scene==null&&!canDrive())return;
   if(mode!=='home')home();
   drill={item,previousTraining:training,previousRoute:route};
   selectTraining(drillMode());
@@ -191,7 +212,7 @@ function lights(){
   const scene=drill?.item.scene;
   if(scene!=null)frame.dataset.focus=scene;
   if(embeddedLights)frame.srcdoc=embeddedLights.replace('<html ', '<html data-training="'+training+'" data-full="'+full+'" data-focus="'+(scene??'')+'" ');
-  else frame.src='lights.html?v=mobile1';
+  else frame.src='lights.html?v=review1';
   $('lightBox').append(frame);
   lightTimer=setTimeout(()=>{
     $('lightLoadText').textContent='灯光考试加载超时，请检查网络后重试。';
@@ -205,6 +226,7 @@ window.addEventListener('message',e=>{
     clearTimeout(lightTimer);
     $('lightLoading').hidden=true;
     frame.hidden=false;
+    frame.focus({preventScroll:true});
     return;
   }
   if(frame.hidden)return;
@@ -237,6 +259,8 @@ function drive(key){
     sim.records.unshift({name:'上车准备',issues:[],loss:0},{name:'夜间灯光',issues:mistakes.map(a=>a.text+'，实际操作为'+a.actual+'，应为'+a.expected),loss:Math.min(100,mistakes.length*15)});
   }
   refresh();
+  // The GL context can go away during the independent lighting section.
+  if(!canDrive())pause();
 }
 function launch(key){
   full=false;lightReport=[];
@@ -258,12 +282,21 @@ function showModal(type,title,buttons,closable=true){
 }
 function resume(){
   if(panelType==='results')return;
+  if(mode==='drive'&&!canDrive()){
+    if(graphicsIssue==='error')restoreGraphics();
+    return;
+  }
   modal.close();paused=false;last=0;requestPaint();
   if(mode==='drive'){unlock();speak(sim.step.clip);}
 }
 function pause(){
-  if(mode!=='drive'||paused||sim.done)return;
+  if(mode!=='drive'||sim.done||(paused&&canDrive()))return;
   showModal('pausePanel','驾驶已暂停',[[drill?'返回错题':'退出模拟',leave],['继续驾驶',resume]]);
+  const button=$('modalActions').lastElementChild;
+  button.disabled=graphicsIssue==='lost';
+  if(graphicsIssue==='error')button.textContent='重试画面';
+  set('pauseStatus',graphicsIssue==='lost'?'3D 画面中断，已暂停计时。请等待画面恢复。':
+    graphicsIssue==='error'?'3D 画面加载失败，已暂停计时。请重试或退出模拟。':'当前项目、车速和操作已暂停。');
 }
 function complete(test){
   const entry=ExamHistory.roadEntry(test,{part,full,lightReport,focus:test.focus});
@@ -342,6 +375,11 @@ window.addEventListener('storage',e=>{
 $('openAtlas').onclick=$('locationBtn').onclick=showRoute;
 $('begin').onclick=()=>prepare(true);
 $('roadOnly').onclick=()=>launch('all');
+$('lampFallback').onclick=()=>launch('lights');
+$('retryGraphics').onclick=()=>{
+  if(!world||graphicsIssue==='lost')location.reload();
+  else restoreGraphics();
+};
 for(const btn of document.querySelectorAll('[data-start]'))btn.onclick=()=>launch(btn.dataset.start);
 $('instructions').onclick=()=>showModal('helpPanel','操作说明',[['知道了',resume]]);
 $('pauseBtn').onclick=pause;
@@ -512,45 +550,90 @@ function refresh(){
     if(act==='gear'&&btn.querySelector('b').textContent!==gear)btn.querySelector('b').textContent=gear;
   }
 }
+function setGraphicsIssue(reason){
+  graphicsIssue=reason;
+  last=0;
+  if(reason){
+    set('graphicsStatus',reason==='lost'?'3D 画面中断，等待恢复中':'3D 加载失败，请检查网络和 WebGL 支持');
+    set('loading',$('graphicsStatus').textContent);
+  }
+  $('loading').hidden=mode!=='prep'||!reason;
+  $('routeInfo').hidden=$('begin').hidden=$('roadOnly').hidden=!!reason;
+  $('graphicsStatus').hidden=$('lampFallback').hidden=$('retryGraphics').hidden=!reason;
+  for(const b of document.querySelectorAll('#begin,#roadOnly,#prepNext,[data-start]:not([data-start="lights"])'))b.disabled=!!reason;
+  if(modal.open&&panelType==='results')$('modalActions').lastElementChild.disabled=!!reason;
+  if(reason)pause();
+  else if(mode==='drive'&&paused&&panelType==='pausePanel'){
+    set('pauseStatus','画面已恢复，点击“继续驾驶”后再开始计时。');
+    const button=$('modalActions').lastElementChild;
+    button.disabled=false;
+    button.textContent='继续驾驶';
+  }
+  records.refresh();
+}
+function renderScene(frameMs=0){
+  if(mode==='drive')world.render(sim,frameMs);
+  else if(mode==='prep')world.render({route,view:prep===5?'inside':'prep',s:0,lane:Chengdong.tracks[route]?.initial??6.02,orbit,t:0});
+  else if(mode==='home')world.render({route,s:0,lane:Chengdong.tracks[route]?.initial??5.4,t:0,view:'home'});
+}
+function restoreGraphics(){
+  try{
+    world.invalidate();
+    renderScene();
+  }catch(error){
+    console.error(error);
+    setGraphicsIssue('error');
+    return;
+  }
+  setGraphicsIssue('');
+  requestPaint();
+}
 function requestPaint(){
-  if(!world||queued||paused||mode==='lights')return;
+  if(!canDrive()||queued||paused||mode==='lights')return;
   queued=true;
   requestAnimationFrame(paint);
 }
 function paint(now){
   queued=false;
-  if(mode==='lights'||paused||!world)return;
+  if(mode==='lights'||paused||!canDrive())return;
   const frameMs=last?now-last:0;
   const dt=Math.min(.12,frameMs/1000);
   last=now;
   if(mode==='drive'){
     const count=Math.ceil(dt/.02);
     for(let j=0;j<count&&!sim.done;j++)sim.update(dt/count);
-    world.render(sim,frameMs);
-    refresh();
-    requestPaint();
   }else if(mode==='prep'){
     const goal=prepSteps[prep][0];
     const diff=goal-orbit;
     orbit+=Math.sign(diff)*Math.min(Math.abs(diff),dt*3.4);
-    world.render({route,view:prep===5?'inside':'prep',s:0,lane:Chengdong.tracks[route]?.initial??6.02,orbit,t:0});
-    if(Math.abs(goal-orbit)>.001)requestPaint();
-    else last=0;
-  }else world.render({route,s:0,lane:Chengdong.tracks[route]?.initial??5.4,t:0,view:'home'});
+    if(Math.abs(goal-orbit)<=.001)last=0;
+  }
+  try{renderScene(frameMs);}
+  catch(error){
+    console.error(error);
+    setGraphicsIssue('error');
+    return;
+  }
+  if(mode==='drive')refresh();
+  if(mode==='drive'||(mode==='prep'&&last))requestPaint();
 }
 window.addEventListener('resize',requestPaint);
 readPref();
 initTraining();
 selectRoute(Object.hasOwn(routeNames,location.hash.slice(1))?location.hash.slice(1):'6A');
 records.refresh();
-if(location.hash==='#history')readHash();
 try{
   world=createDriveWorld($('world'));
-  world.render({route,s:0,lane:Chengdong.tracks[route]?.initial??5.4,t:0,view:'home'});
+  $('world').addEventListener('webglcontextlost',e=>{
+    e.preventDefault();
+    setGraphicsIssue('lost');
+  });
+  $('world').addEventListener('webglcontextrestored',restoreGraphics);
+  renderScene();
   $('loading').hidden=true;
 }catch(error){
   console.error(error);
-  $('loading').textContent='3D 加载失败，请在支持 WebGL 的浏览器中打开。下方仍可练习夜间灯光。';
-  document.querySelectorAll('[data-start]:not([data-start="lights"])').forEach(b=>b.disabled=true);
+  setGraphicsIssue('error');
 }
+if(location.hash==='#history')readHash();
 })();

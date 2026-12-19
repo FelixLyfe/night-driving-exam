@@ -417,6 +417,15 @@ window.createDriveWorld = function(canvas) {
       renderer.autoClear=true;
     }
   }
-  return {render,pose};
+  // Three rebuilds its GL objects on restore. Our cached mirror, viewport
+  // and static shadow map must also be repainted at the very same pose.
+  function invalidate(){
+    mirrorTime=-1;
+    ratio=0;
+    renderer.setRenderTarget(null);
+    renderer.autoClear=true;
+    renderer.shadowMap.needsUpdate=true;
+  }
+  return {render,pose,invalidate};
 };
 })();

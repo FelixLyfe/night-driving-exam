@@ -34,6 +34,7 @@ nav{gap:23px}
 h1{font-size:clamp(38px,4.1vw,56px);letter-spacing:.045em;line-height:1.35;margin:14px 0 10px;font-weight:670;text-shadow:0 3px 20px #08132155}
 #cover p{font-size:16px;color:#d7e3f5;line-height:1.65;text-shadow:0 1px 6px #011222}
 #cover p span{margin:0 7px;color:#a4bcd0}
+#cover #graphicsStatus{color:#ffd08b}
 .buttons{gap:14px;flex-wrap:wrap}
 #cover .buttons{margin-top:16px}
 .primary,.secondary{border-radius:13px;min-height:52px;padding:0 24px;font-size:16px;letter-spacing:.03em}
@@ -413,8 +414,8 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
   #controls .pedal{height:39px;width:20px}
   #controls [data-act=brake] .pedal{width:36px;height:26px;margin:6.5px 0}
   #desk:has(#cruiseControls[hidden]){grid-template-rows:0 44px repeat(2,var(--row))}
-  #desk:has(#cruiseControls[hidden]) :is(#examState,#repeat){grid-row:2}
-  #desk:has(#cruiseControls[hidden]) #examState{grid-column:5/-1;text-align:center;font-size:12px}
+  #desk:has(#cruiseControls[hidden]) #repeat{grid-row:2}
+  #desk:has(#cruiseControls[hidden]) :is(#examState,#notice){grid-area:2/5/3/-1;text-align:center;font-size:12px}
   #controls b[id$=Timer],#controls svg{height:clamp(20px,3.2svh,26px);line-height:1.35}
 }
 @media(max-width:350px),(max-height:620px) and (orientation:portrait){

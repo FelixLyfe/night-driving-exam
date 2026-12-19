@@ -26,25 +26,36 @@ function createHistoryView({showModal,startDrill,canDrive,drillMode,routeNames,t
     const step=DriveSession.stepsFor(route)[item.stepIndex];
     return routeNames[route]+(step?' · '+(step.start/1000).toFixed(2)+' km':'');
   }
-  function drillButton(item,route){
-    const lamp=isLamp(item);
-    const available=lamp||canDrive()&&DriveSession.stepsFor(route)[item.stepIndex]?.name===item.name;
-    const b=make('button',available?'重练':'暂不可练','drillBtn');
-    b.dataset.drill=lamp?'light/'+item.scene:route+'/'+item.stepIndex;
+  function setDrillState(b,name,available){
+    b.textContent=available?'重练':'暂不可练';
     b.disabled=!available;
-    b.setAttribute('aria-label',b.textContent+' · '+item.name);
+    b.setAttribute('aria-label',b.textContent+' · '+name);
+  }
+  function drillButton(item,route){
+    const lamp=isLamp(item),b=make('button',null,'drillBtn');
+    b.dataset.drill=lamp?'light/'+item.scene:route+'/'+item.stepIndex;
+    // Only matching road steps can be re-enabled after a WebGL recovery.
+    const matches=!lamp&&DriveSession.stepsFor(route)[item.stepIndex]?.name===item.name;
+    if(matches)b.dataset.roadDrill=item.name;
+    setDrillState(b,item.name,lamp||matches&&canDrive());
     b.onclick=()=>startDrill(item,lamp?null:route);
     return b;
   }
   function refresh(){
-    const pending=ExamHistory.mistakes(ExamHistory.list()).filter(m=>!m.corrected).length;
+    const entries=ExamHistory.list(),all=ExamHistory.mistakes(entries);
+    const pending=all.filter(m=>!m.corrected).length;
     $('mistakeCount').hidden=!pending;
     $('mistakeCount').textContent=pending;
     $('storageWarning').hidden=!ExamHistory.unavailable;
+    // A storage event from another tab can arrive while a list is open.
+    // Repaint its rows in place without reopening the dialog or changing tabs.
+    if(!$('modal').open)return;
+    if(!$('historyPanel').hidden)historyList(entries);
+    if(!$('mistakesPanel').hidden)mistakeList($('masteredBtn').getAttribute('aria-pressed')==='true',all);
+    for(const b of $('modal').querySelectorAll('[data-road-drill]'))setDrillState(b,b.dataset.roadDrill,canDrive());
   }
   let filter='all',visible=12;
-  function historyList(){
-    const entries=ExamHistory.list();
+  function historyList(entries=ExamHistory.list()){
     const rows=filter==='all'?entries:entries.filter(row=>row.kind===filter);
     for(const b of $('historyFilters').children)b.setAttribute('aria-pressed',String(b.dataset.filter===filter));
     $('historyCount').textContent='共 '+rows.length+' 次';
@@ -90,8 +101,7 @@ function createHistoryView({showModal,startDrill,canDrive,drillMode,routeNames,t
     }
     showModal('detailPanel','成绩复盘',[['返回记录',()=>history(false)],['错题专项',()=>mistakes()]]);
   }
-  function mistakes(corrected=false){
-    const all=ExamHistory.mistakes(ExamHistory.list());
+  function mistakeList(corrected,all){
     const rows=all.filter(m=>m.corrected===corrected);
     const good=all.filter(m=>m.corrected).length;
     $('pendingBtn').textContent='待练 '+(all.length-good);
@@ -111,7 +121,11 @@ function createHistoryView({showModal,startDrill,canDrive,drillMode,routeNames,t
       row.append(main,drillButton(item,route));
       list.append(row);
     }
-    $('drillNote').textContent='重练采用「'+trainingNames[drillMode()]+'」，只练所选项目。练对后移入「已练对」，再出错时回到「待练」。';
+    $('drillNote').textContent='重练采用「'+trainingNames[drillMode()]+'」，只练所选项目。练对后移入「已练对」，再出错时回到「待练」。'+
+      (ExamHistory.unavailable?' '+$('storageWarning').textContent:'');
+  }
+  function mistakes(corrected=false){
+    mistakeList(corrected,ExamHistory.mistakes(ExamHistory.list()));
     showModal('mistakesPanel','错题专项',[]);
   }
   $('historyBtn').onclick=$('toHistory').onclick=()=>history();

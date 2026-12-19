@@ -236,16 +236,20 @@ function unlockAudio() {
 
 function clip(id) {
   if (!audioCache.has(id)) {
-    const request = fetch(audioPath(id))
+    const controller = new AbortController();
+    const request = fetch(audioPath(id), {signal: controller.signal})
       .then(response => {
         if (!response.ok) throw new Error('Audio not found');
         return response.arrayBuffer();
       })
       .then(bytes => audioContext.decodeAudioData(bytes))
-      .catch(() => { audioCache.delete(id); return null; });
-    audioCache.set(id, request);
+      .catch(() => {
+        if (audioCache.get(id)?.request === request) audioCache.delete(id);
+        return null;
+      });
+    audioCache.set(id, {request, controller});
   }
-  return audioCache.get(id);
+  return audioCache.get(id).request;
 }
 
 function stopAudio() {
@@ -346,7 +350,13 @@ function readCommand(resuming = false) {
   if (!voice || !audioContext) { fallback(); return; }
   byId('signalText').textContent = '准备播报';
   let waiting = true;
-  expireAfter(3100, run, () => { waiting = false; fallback(); });
+  expireAfter(3100, run, () => {
+    waiting = false;
+    // A stalled clip must not suppress audio on every later retry.
+    audioCache.get(id)?.controller.abort();
+    audioCache.delete(id);
+    fallback();
+  });
   clip(id).then(buffer => {
     if (generation !== run || !waiting) return;
     clearTimeout(timeout);
@@ -382,8 +392,9 @@ function beginAnswer() {
     if (left <= 0) finishCommand();
     else animation = requestAnimationFrame(tick);
   }
-  tick();
+  // The first tick can already finish a resumed question and start the next one.
   expireAfter(timeLeft, run, finishCommand);
+  tick();
 }
 
 function finishCommand() {
@@ -520,6 +531,8 @@ panel.addEventListener('click', event => {
   if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closePanel();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseExam(); });
+window.addEventListener?.('blur', pauseExam);
+window.addEventListener?.('pagehide', pauseExam);
 byId('lightTraining').textContent = '科目三 · ' + trainingNames[training];
 byId('lightFoot').hidden = strict;
 byId('showReview').hidden = deferReview;

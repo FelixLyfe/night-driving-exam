@@ -32,7 +32,9 @@ A、B 段各约 3.4 公里。两段的起终点相接，分别独立练习。建
 - **只练道路**　直接在驾驶位开始，从刹车、挂挡和松手刹练起。
 - **分项练习**　可以单练准备或灯光，也可以从直线与变道、路口与转弯、超车与掉头、靠边停车中任选一段。分段驾驶从行驶状态开始。
 
-网页支持触屏和键盘，需在启用 WebGL 的浏览器中运行。语音开关会保存在本机。切到其他标签页或窗口时，正在进行的驾驶会暂停。
+网页支持触屏和键盘，语音开关会保存在本机。切到其他标签页或窗口时，驾驶和灯光考试都会暂停。灯光考试恢复时会重播当前指令，保留已有操作和剩余答题时间。
+
+道路驾驶需要浏览器支持 WebGL。若 3D 画面中断，驾驶自动暂停，画面恢复后点击「继续驾驶」。3D 无法加载时，仍可练习夜间灯光和查看考试记录。
 
 ## 手机操作
 
@@ -107,12 +109,13 @@ D 挡行驶中点「定速巡航」或按 C，按当前速度巡航。按钮显�
 
 用 Node.js 运行 `node --test tests/*.cjs`，检查记录保存、错题归类、逐项重练、模式差异、巡航开关、道路判分、动态车流、六号线 B 段超车返道和灯光判分。车流测试通过 `drive/flow.js` 的随机数参数复现来车间距和观察时机。
 
-启动本地服务器后，用 Playwright CLI 和 Chromium 检查三条路线的渲染与仪表、多指操作和安全区、灯光加载失败与重试。
+启动本地服务器后，用 Playwright CLI 和 Chromium 检查三条路线的渲染与仪表、多指操作和安全区、灯光加载失败与重试、WebGL 中断恢复和语音超时重播。
 
 ```sh
 playwright-cli open http://127.0.0.1:8000/
 playwright-cli run-code "$(cat tests/drive-scene.js)"
 playwright-cli run-code "$(cat tests/mobile-touch.js)"
 playwright-cli run-code "$(cat tests/light-loading.js)"
+playwright-cli run-code "$(cat tests/recovery.js)"
 playwright-cli close
 ```

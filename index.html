@@ -7,7 +7,7 @@
   <title>科目三模拟考试 · C2 自动挡 · 济南城东</title>
   <meta name="description" content="济南城东备考练习，C2 自动挡六号线 A、B 段模拟和通用路线。3D 道路驾驶、夜间灯光模拟、语音口令和逐项复盘。">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="drive/style.css?v=mobile1">
+  <link rel="stylesheet" href="drive/style.css?v=review1">
 </head>
 <body data-mode="home">
 <svg xmlns="http://www.w3.org/2000/svg" class="definitions" aria-hidden="true"><defs>
@@ -52,7 +52,8 @@
       <div id="cover">
         <div class="location"><svg><use href="#pin"/></svg>济南 · 城东驾考中心</div>
         <h1>科目三模拟考试</h1>
-        <p><b id="routeTitle">六号线 A 段</b><span> / </span><b id="mileage">约 3.4 公里</b><span> / </span>随机 5 题灯光</p>
+        <p id="routeInfo"><b id="routeTitle">六号线 A 段</b><span> / </span><b id="mileage">约 3.4 公里</b><span> / </span>随机 5 题灯光</p>
+        <p id="graphicsStatus" role="status" hidden></p>
         <div id="trainingPanel">
           <div id="trainingModes" role="radiogroup" aria-label="训练模式" aria-describedby="trainingDesc">
             <label><input type="radio" name="training" value="learn"><span><svg aria-hidden="true"><use href="#book"/></svg>新手教学</span></label>
@@ -67,6 +68,8 @@
         <div class="buttons">
           <button class="primary" id="begin"><svg><use href="#play"/></svg>开始全程模拟</button>
           <button class="secondary" id="roadOnly">只练道路 <svg><use href="#forward"/></svg></button>
+          <button class="primary" id="lampFallback" hidden><svg><use href="#lamp"/></svg>练习夜间灯光</button>
+          <button class="secondary" id="retryGraphics" hidden>重新加载 3D</button>
         </div>
       </div>
       <div id="prepHud" hidden><span id="prepLabel">上车准备</span><b id="prepStep"></b></div>
@@ -230,7 +233,7 @@
       <p class="storageNote" id="drillNote"></p>
     </section>
     <section id="routePanel" hidden></section>
-    <section id="pausePanel" hidden><p>当前项目、车速和操作已暂停。</p></section>
+    <section id="pausePanel" hidden><p id="pauseStatus" role="status"></p></section>
     <section id="results" hidden></section>
     <div class="buttons" id="modalActions"></div>
   </div>
@@ -252,11 +255,11 @@
 <script src="drive/district.js?v=scene1"></script>
 <script src="drive/atlas.js?v=cd1"></script>
 <script src="drive/daylight.js?v=mobile1"></script>
-<script src="drive/world.js?v=mobile1"></script>
+<script src="drive/world.js?v=review1"></script>
 <script src="drive/flow.js?v=flow1"></script>
-<script src="drive/sim.js?v=records1"></script>
-<script src="drive/history.js?v=records1"></script>
-<script src="drive/records.js?v=records1"></script>
-<script src="drive/main.js?v=mobile1"></script>
+<script src="drive/sim.js?v=review1"></script>
+<script src="drive/history.js?v=review1"></script>
+<script src="drive/records.js?v=review1"></script>
+<script src="drive/main.js?v=review1"></script>
 </body>
 </html>

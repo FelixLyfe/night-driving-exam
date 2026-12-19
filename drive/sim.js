@@ -26,6 +26,8 @@
   const curve=x=>x*x*(3-2*x);
   // Keep fractional speeds for movement, but grade what the driver can see.
   const speedReading=value=>value>0?Math.max(1,Math.round(value)):0;
+  // Treat accumulated frame times at a timer boundary identically across refresh rates.
+  const timeEpsilon=1e-8;
   // Pedal rates are changes in km/h per second of simulation time.
   const tapTime=.24, fullBrake=.72, fullGas=1.25;
   const ramp=(value,from,to)=>curve(clamp((value-from)/(to-from),0,1));
@@ -88,7 +90,7 @@
     get returning(){return this.track?!!this.step.returning:this.step.i===10;}
     get needsGap(){return this.isUTurn||this.step.type==='lane'||this.step.type==='pass';}
     get nearTurn(){return !this.isUTurn||this.s>=this.u-30;}
-    get watchingTraffic(){return this.needsGap&&!this.ready&&this.lookStart!=null&&this.t-this.lookStart<5;}
+    get watchingTraffic(){return this.needsGap&&!this.ready&&this.lookStart!=null&&this.t-this.lookStart<5-timeEpsilon;}
     get limit(){return (this.track?.limitAt||limitAt)(this.s);}
     get signalCountdown(){
       return this.training!=='exam'&&this.indicator&&!this.ready&&this.signalRemaining>0?this.signalRemaining:null;
@@ -158,7 +160,7 @@
     cancelSignal(){this.indicator=0;this.since=this.t;}
     get signalRemaining(){
       // Ignore floating-point drift at 3 s. Round up while any time remains.
-      return Math.max(0,Math.ceil((3-(this.t-this.since)-1e-8)*10)/10);
+      return Math.max(0,Math.ceil((3-(this.t-this.since)-timeEpsilon)*10)/10);
     }
     signal(dir){
       if(this.ready&&this.step.type!=='start')return;
@@ -377,10 +379,10 @@
       this.s+=this.speed*dt/3.6;
       const s=this.s;
       this.over=this.displaySpeed>this.limit?(this.over||0)+dt:0;
-      if(this.over>1.1)this.fault('超过本段限速',10);
+      if(this.over>1.1+timeEpsilon)this.fault('超过本段限速',10);
       this.flow.update(this,dt);
       if(this.needsGap&&!this.committed){
-        if(!this.ready&&this.observed&&(this.t-this.lookStart>5||this.flow.read(this).blocked))this.observed=false;
+        if(!this.ready&&this.observed&&(!this.watchingTraffic||this.flow.read(this).blocked))this.observed=false;
         if(uturn&&this.ready){
           if(this.flow.read(this).blocked){
             this.ready=this.observed=false;
@@ -395,7 +397,7 @@
       }
       if(type==='light'||signal){
         if(this.timeAtLight===null&&(!signal||s>=goal-83))this.timeAtLight=this.t;
-        if(this.timeAtLight!==null&&this.t-this.timeAtLight>=(signal?15:18))this.light='green';
+        if(this.timeAtLight!==null&&this.t-this.timeAtLight>=(signal?15:18)-timeEpsilon)this.light='green';
       }
       if(walker&&s>=goal-8&&this.pedX>-.9){
         this.stopAt(goal-8,'未停车让行，已辅助制动');
@@ -409,6 +411,9 @@
       }
       const decisionLine=goal-(uturn?5:3);
       if((type==='lane'||type==='turn')&&!this.ready&&s>=decisionLine&&this.speed>0){
+        // Normal turns check observation on steering. Only grade a missed
+        // confirmation here, while the 8 m checkpoint still grades speed.
+        if(type==='turn'&&!uturn)this.checkObservation();
         this.stopAt(decisionLine,uturn?'掉头前未确认来车，已辅助制动':'未及时确认转向，已辅助制动');
       }
       if(type==='park'){
@@ -416,9 +421,9 @@
         if(!this.ready&&s>=latest)this.stopAt(latest,'未及时向右靠边，已辅助制动');
         if(s>=this.length)this.stopAt(this.length,'未在停车区内停稳，已辅助制动');
       }
-      if(!this.checked&&s>=goal-8&&['cross','turn','slow','meet','light','junction'].includes(type)){
+      if(!this.checked&&s>=goal-8&&['cross','slow','meet','light','junction'].includes(type)){
         this.checked=true;
-        if(!uturn)this.checkObservation();
+        this.checkObservation();
         if((type==='cross'||type==='slow'||type==='junction')&&(!this.slowed||this.displaySpeed>30))this.fault('未按提示减速');
       }
       if(type==='turn'&&s>=goal-8&&s<=until&&this.displaySpeed>(uturn?15:25))this.fault('转弯时车速过快',10);
@@ -473,6 +478,7 @@
       const side=dir<0?'左':'右';
       const lamp=dir<0?'leftLight':'rightLight';
       if(this.speed===0&&type==='park'&&this.s>=this.stop&&this.ready&&!this.move){
+        if(!this.held)return cue('brake','先踩刹车','车辆已停稳，先点一下刹车保持制动。');
         if(!this.hand)return cue('hand','拉手刹','已停稳，点击「手刹」保持驻车。');
         if(this.gear!=='P')return cue('gear','挂 P 挡','点击「换挡」切换到 P 挡，结束练习。');
       }
@@ -505,7 +511,7 @@
           const {blocked,car}=this.flow.read(this);
           if(this.watchingTraffic&&blocked){
             if(this.isUTurn)return cue(this.speed?'brake':null,'让对向车先行','对向有车，刹停让行，车过后重新观察。');
-            if(car.kind==='slow')return cue(null,'继续拉开车距','保持左车道，拉开与被超车辆的距离后再观察。');
+            if(car.kind==='slow')return cue(this.speed?null:'gas','继续拉开车距','保持左车道，确认前方安全后继续行驶，拉开车距再观察。');
             return cue(this.speed?'brake':null,'让行后再观察','车距不足，减速让行，车过后重新观察。');
           }
           if(!this.observed){

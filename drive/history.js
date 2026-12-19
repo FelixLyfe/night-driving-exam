@@ -6,22 +6,31 @@ window.ExamHistory = (() => {
   const routes=['6A','6B','generic'];
   const parts=['all','lane','cross','pass','park'];
   const validScene=n=>Number.isInteger(n)&&n>=0&&n<=14;
-  const validStep=n=>Number.isInteger(n)&&n>=0;
+  const validStep=n=>Number.isSafeInteger(n)&&n>=0;
   const validText=value=>typeof value==='string'&&value.length>0;
   let pending=[], unavailable=false;
   function validItem(item){
     return item&&validText(item.name)&&Number.isInteger(item.loss)&&item.loss>=0&&
       Array.isArray(item.issues)&&item.issues.every(validText)&&
-      (validScene(item.scene)||validStep(item.stepIndex));
+      (item.scene==null?validStep(item.stepIndex):validScene(item.scene)&&item.stepIndex==null);
   }
   function validEntry(row){
-    return row&&Number.isSafeInteger(row.time)&&row.time>0&&row.time<8640000000000000&&
-      ['learn','practice','exam'].includes(row.training)&&
-      ['full','road','lights','drill'].includes(row.kind)&&
-      Number.isInteger(row.score)&&row.score>=0&&row.score<=100&&
-      Array.isArray(row.items)&&row.items.length>0&&row.items.every(validItem)&&
-      (row.part==='lights'?row.items.every(item=>validScene(item.scene))&&row.score<=row.items.length:
-        routes.includes(row.route)&&parts.includes(row.part));
+    if(!row||!Number.isSafeInteger(row.time)||row.time<=0||row.time>=8640000000000000||
+      !['learn','practice','exam'].includes(row.training)||
+      !['full','road','lights','drill'].includes(row.kind)||
+      !Number.isInteger(row.score)||row.score<0||row.score>100||
+      !Array.isArray(row.items)||!row.items.length||!row.items.every(validItem))return false;
+    // Keep the statistics and the retry button on the same type of question.
+    if(row.kind==='drill'&&row.items.length!==1)return false;
+    const scenes=new Set(),steps=new Set();
+    for(const item of row.items){
+      if(item.scene==null)steps.add(item.stepIndex);
+      else scenes.add(item.scene);
+    }
+    if(scenes.size+steps.size!==row.items.length)return false;
+    if(row.part==='lights')return (row.kind==='lights'||row.kind==='drill')&&!steps.size&&row.score<=scenes.size;
+    return routes.includes(row.route)&&parts.includes(row.part)&&steps.size>0&&
+      (row.kind==='full'||(row.kind!=='lights'&&!scenes.size));
   }
   function readStored(){
     try{
@@ -32,10 +41,15 @@ window.ExamHistory = (() => {
     }catch{}
     return null;
   }
+  // An unsaved attempt may predate a result from another tab. When times tie,
+  // stable sorting keeps the original newest-first order and both attempts.
+  function merge(saved){
+    return pending.concat(saved||[]).sort((a,b)=>b.time-a.time);
+  }
   function list(){
     const saved=readStored();
     unavailable=saved===null||pending.length>0;
-    return pending.concat(saved||[]);
+    return merge(saved);
   }
   function save(entry){
     if(!validEntry(entry))return false;
@@ -44,7 +58,7 @@ window.ExamHistory = (() => {
     const saved=readStored();
     if(saved!==null){
       try{
-        localStorage.setItem(key,JSON.stringify(pending.concat(saved)));
+        localStorage.setItem(key,JSON.stringify(merge(saved)));
         pending=[];
         unavailable=false;
         return true;

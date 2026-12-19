@@ -10,9 +10,9 @@ function storage(){
   const data=new Map();
   return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};
 }
-function openHistory(localStorage){
+function openHistory(localStorage,clock=Date){
   const window={};
-  vm.runInNewContext(source,{window,localStorage});
+  vm.runInNewContext(source,{window,localStorage,Date:clock});
   return window.ExamHistory;
 }
 const reports=[0,1,2,3,4,5,14].map(scene=>({
@@ -83,7 +83,9 @@ test('损坏的记录不影响有效行，不可解析的存档不会被覆盖',
 });
 
 test('存储只读时保留临时成绩，恢复后连同其他标签页的记录一起保存',()=>{
-  const store=storage(),h=openHistory(store),other=openHistory(store);
+  let time=100;
+  const clock={now:()=>++time};
+  const store=storage(),h=openHistory(store,clock),other=openHistory(store,clock);
   const write=store.setItem;
   store.setItem=()=>{throw Error('quota');};
   assert(!h.recordLights({training:'learn',reports}));
@@ -94,5 +96,5 @@ test('存储只读时保留临时成绩，恢复后连同其他标签页的记�
   assert(other.recordLights({training:'exam',reports}));
   assert(h.recordLights({training:'practice',reports}));
   assert(!h.unavailable);
-  assert.equal(other.list().map(r=>r.training).join(','),'practice,learn,exam');
+  assert.equal(other.list().map(r=>r.training).join(','),'practice,exam,learn');
 });
