@@ -186,7 +186,7 @@ function operate(action) {
   if (panel.open || !['home', 'end', 'answer'].includes(phase)) return;
   if (strict && phase !== 'answer') return;
   if (phase === 'answer' && performance.now() >= deadline) { finishCommand(); return; }
-  stopFlash();
+  if (flashTimers.length) stopFlash();
   if (action === 'hazard') {
     hazard = !hazard;
   } else {
@@ -366,12 +366,19 @@ function beginAnswer() {
   deadline = performance.now() + timeLeft;
   setPhase('answer');
   const run = generation;
+  const seconds = byId('seconds'), remaining = byId('remaining'), timer = byId('timer');
+  let shown;
   function tick() {
     if (generation !== run || phase !== 'answer') return;
     const left = Math.max(0, deadline - performance.now());
-    byId('seconds').textContent = (Math.ceil(left / 100) / 10).toFixed(1);
-    byId('remaining').style.transform = 'scaleX(' + (left / duration) + ')';
-    byId('timer').classList.toggle('urgent', left <= 1500);
+    // The progress bar moves continuously, the readout only changes every 100 ms.
+    const tenths = Math.ceil(left / 100);
+    if (tenths !== shown) {
+      seconds.textContent = (tenths / 10).toFixed(1);
+      timer.classList.toggle('urgent', left <= 1500);
+      shown = tenths;
+    }
+    remaining.style.transform = 'scaleX(' + (left / duration) + ')';
     if (left <= 0) finishCommand();
     else animation = requestAnimationFrame(tick);
   }
@@ -537,6 +544,7 @@ byId('start').hidden = false;
 
 // The standalone light simulator also runs inside the C2 training page.
 if (!standalone) {
+  document.documentElement.dataset.embedded = 'true';
   const back=document.createElement('button');
   back.className='tool';
   back.textContent='‹ 返回';

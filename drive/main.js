@@ -8,6 +8,8 @@ let frame,lightTimer;
 const controls=Array.from($('desk').querySelectorAll('button[data-act]'));
 const assignments={ArrowUp:'gas',ArrowDown:'brake',ArrowLeft:'left',ArrowRight:'right',w:'gas',s:'brake',a:'left',d:'right',q:'leftLight',e:'rightLight',v:'look',c:'cruise','+':'cruiseUp','=':'cruiseUp','-':'cruiseDown',g:'gear',h:'hand'};
 const pressed=new Map();
+const pedalBounds=new Map();
+const isPedal=action=>action==='gas'||action==='brake';
 const labels={all:'道路驾驶',lane:'直线与变道',cross:'路口与转弯',pass:'超车与掉头',park:'靠边停车'};
 const routeNames={'6A':'六号线 A 段','6B':'六号线 B 段',generic:'通用路线'};
 const trainingNames={learn:'新手教学',practice:'日常练习',exam:'模拟考试'};
@@ -36,7 +38,7 @@ function initTraining(){
 let route='6A';
 function selectRoute(key){
   if(!Object.hasOwn(routeNames,key))return;
-  route=key;redraw=true;
+  route=key;requestPaint();
   for(const btn of document.querySelectorAll('[data-route]'))btn.setAttribute('aria-pressed',String(btn.dataset.route===key));
   set('routeTitle',routeNames[key]);
   const track=Chengdong.tracks[key];
@@ -62,7 +64,7 @@ let mode='home',sim=null,world,part,full=false,prep=0,lightReport=[],orbit=0;
 let drill=null;
 const drillMode=()=>training==='learn'?'learn':'practice';
 const records=createHistoryView({showModal,startDrill,drillMode,canDrive:()=>!!world,routeNames,trainingNames,labels});
-let panelType='',paused=false,last=0,tipUntil=0,redraw=true;
+let panelType='',paused=false,last=0,tipUntil=0,queued=false;
 let context,source,request=0,voice=true;
 const buffers=new Map();
 function readPref(){
@@ -109,6 +111,7 @@ function notice(message,fault=false){
 }
 function release(){
   pressed.clear();
+  pedalBounds.clear();
   sim?.release();
   for(const btn of controls){
     btn.classList.remove('push');
@@ -116,7 +119,7 @@ function release(){
   }
 }
 function change(value){
-  quiet();release();mode=value;paused=false;redraw=true;last=0;
+  quiet();release();mode=value;paused=false;last=0;requestPaint();
   document.body.dataset.mode=value;
   const exam=training==='exam';
   set('trainingBadge',value==='home'?'C2 自动挡':trainingNames[training]);
@@ -172,7 +175,7 @@ function showPrep(){
   $('prepText').hidden=training!=='learn';
   set('prepText',training==='learn'?body:'');
   set('prepNext',training==='exam'?'确认':next);
-  redraw=true;
+  requestPaint();
 }
 function lights(){
   change('lights');
@@ -188,7 +191,7 @@ function lights(){
   const scene=drill?.item.scene;
   if(scene!=null)frame.dataset.focus=scene;
   if(embeddedLights)frame.srcdoc=embeddedLights.replace('<html ', '<html data-training="'+training+'" data-full="'+full+'" data-focus="'+(scene??'')+'" ');
-  else frame.src='lights.html?v=records1';
+  else frame.src='lights.html?v=mobile1';
   $('lightBox').append(frame);
   lightTimer=setTimeout(()=>{
     $('lightLoadText').textContent='灯光考试加载超时，请检查网络后重试。';
@@ -255,7 +258,7 @@ function showModal(type,title,buttons,closable=true){
 }
 function resume(){
   if(panelType==='results')return;
-  modal.close();paused=false;last=0;redraw=true;
+  modal.close();paused=false;last=0;requestPaint();
   if(mode==='drive'){unlock();speak(sim.step.clip);}
 }
 function pause(){
@@ -355,15 +358,16 @@ function down(action,id){
   if(mode!=='drive'||paused||pressed.has(id)||sim.done)return;
   if(!sim.cruiseAllowed&&action.startsWith('cruise'))return;
   if(context?.state!=='running')unlock();
-  // A keyboard and a finger can hold the same control at once.
+  // Multiple fingers may share a switch. Only +/- count each press separately.
   const alreadyDown=Array.from(pressed.values()).includes(action);
   pressed.set(id,action);
-  if(alreadyDown&&(action==='gas'||action==='brake'))return;
+  if(alreadyDown&&action!=='cruiseUp'&&action!=='cruiseDown')return;
   controls.find(c=>c.dataset.act===action)?.classList.add('push');
   sim.command(action);
   refresh();
 }
 function up(id,cancelled=false){
+  pedalBounds.delete(id);
   const action=pressed.get(id);
   if(!action)return;
   pressed.delete(id);
@@ -376,14 +380,30 @@ function up(id,cancelled=false){
 for(const btn of controls){
   btn.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;
-    e.preventDefault();btn.setPointerCapture(e.pointerId);down(btn.dataset.act,e.pointerId);
+    e.preventDefault();
+    try{btn.setPointerCapture(e.pointerId);}catch{} // Release is also handled at window level.
+    if(isPedal(btn.dataset.act)&&e.pointerType!=='mouse')
+      pedalBounds.set(e.pointerId,btn.getBoundingClientRect());
+    down(btn.dataset.act,e.pointerId);
   });
-  for(const name of ['pointerup','pointercancel','lostpointercapture'])btn.addEventListener(name,e=>up(e.pointerId,name!=='pointerup'));
+  btn.addEventListener('lostpointercapture',e=>up(e.pointerId,true));
   btn.addEventListener('contextmenu',e=>e.preventDefault());
   btn.addEventListener('click',e=>{
     if(!e.detail){down(btn.dataset.act,'enter');up('enter');}
   });
 }
+window.addEventListener('pointerup',e=>up(e.pointerId),true);
+window.addEventListener('pointercancel',e=>up(e.pointerId,true),true);
+// A little drift is normal under a thumb. Sliding off stops the pedal without
+// a final speed step and never activates a neighbouring control.
+window.addEventListener('pointermove',e=>{
+  const r=pedalBounds.get(e.pointerId);
+  if(r&&(e.clientX<r.left-12||e.clientX>r.right+12||e.clientY<r.top-12||e.clientY>r.bottom+12))
+    up(e.pointerId,true);
+},{capture:true,passive:true});
+matchMedia('(orientation: landscape)').addEventListener('change',()=>{
+  if(mode==='drive'&&pressed.size)release();
+});
 window.addEventListener('keydown',e=>{
   if(e.altKey||e.ctrlKey||e.metaKey||paused||mode!=='drive')return;
   if(e.key==='Escape'){e.preventDefault();pause();return;}
@@ -393,14 +413,19 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>up(e.code));
 window.addEventListener('blur',()=>{if(mode==='drive')pause();});
+window.addEventListener('pagehide',pause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 function set(id,value){
   if($(id).textContent!==String(value))$(id).textContent=String(value);
 }
+function hide(id,value){
+  const el=$(id);
+  if(el.hidden!==value)el.hidden=value;
+}
 function renderObservation(){
   const tag=$('observeTag');
   const active=sim.watchingTraffic;
-  tag.hidden=training==='exam'||(!active&&Math.abs(sim.look)<.02);
+  hide('observeTag',training==='exam'||(!active&&Math.abs(sim.look)<.02));
   if(tag.hidden)return;
   tag.classList.toggle('traffic',active);
   tag.classList.toggle('looking',!!sim.look);
@@ -427,6 +452,14 @@ function renderObservation(){
   set('observeTag',text);
 }
 function refresh(){
+  // Braking, engaging cruise and automatic stops may release a pedal before
+  // the finger is lifted. A later press must own its own release.
+  if(pressed.size)for(const [id,action] of pressed){
+    if(isPedal(action)&&!sim.input[action]){
+      pressed.delete(id);
+      pedalBounds.delete(id);
+    }
+  }
   const {step,s,displaySpeed,gear,hand,indicator,look}=sim;
   const exam=training==='exam';
   const {text:hint,action}=sim.guidance();
@@ -435,68 +468,77 @@ function refresh(){
   set('taskName',step.name);set('taskArrow',arrow);
   let text=dist?dist+' m'+(s>=sim.stop?' 剩余':''):'正在通过';
   if(step.type==='start')text=exam?'':sim.ready?'保持车道':'准备驶出';
-  $('locationBtn').hidden=exam||!sim.track;
+  hide('locationBtn',exam||!sim.track);
   if(sim.track)set('locationBtn',route+' · '+sim.track.locate(s)+'  ›');
   const waiting=!exam&&step.signal&&sim.timeAtLight!==null&&sim.light==='red';
   set('distance',waiting?text+' · 红灯 '+Math.ceil(15-sim.t+sim.timeAtLight)+' s':text);set('limit',sim.limit);set('score',exam?'':sim.score+' 分');set('meter',(s/1000).toFixed(2)+' km');
   const suggested=sim.suggestedSpeed;
-  $('suggestion').hidden=suggested===null;
+  hide('suggestion',suggested===null);
   set('suggestion',suggested===null?'':suggested===0?'建议停车':'建议 ≤'+suggested+' km/h');
   for(const [id,dir] of [['leftTimer',-1],['rightTimer',1]]){
     const time=indicator===dir?sim.signalCountdown:null;
-    $(id).hidden=time===null;
+    hide(id,time===null);
     set(id,time===null?'':time.toFixed(1)+'s');
   }
   const target=sim.cruiseSetting,cruising=target!==null;
   set('cruiseLabel',cruising?'巡航 '+target:'定速巡航');
-  $('cruiseDown').disabled=!cruising||target<=1;
-  $('cruiseUp').disabled=!cruising||target>=55;
+  $('cruiseDown').toggleAttribute('disabled',!cruising||target<=1);
+  $('cruiseUp').toggleAttribute('disabled',!cruising||target>=55);
   $('speed').classList.toggle('cruising',cruising);
   set('speed',displaySpeed);set('gearInfo',gear);set('hint',hint);
-  $('handInfo').hidden=!hand;
+  hide('handInfo',!hand);
   $('arrowL').classList.toggle('lit',indicator===-1);
   $('arrowR').classList.toggle('lit',indicator===1);
   $('limit').parentElement.classList.toggle('fast',!exam&&displaySpeed>sim.limit);
   $('wheel').style.setProperty('--angle',(sim.wheel||0)+'deg');
   $('progressTrack').firstElementChild.style.transform='scaleX('+Math.min(1,s/sim.length)+')';
-  $('notice').hidden=sim.t>=tipUntil;
-  $('cockpit').hidden=Math.abs(look)>1.5||!!(look&&sim.watchingTraffic);
+  hide('notice',sim.t>=tipUntil);
+  hide('cockpit',Math.abs(look)>1.5||!!(look&&sim.watchingTraffic));
   renderObservation();
   const states={cruise:cruising,leftLight:indicator===-1,rightLight:indicator===1,look:!!look,gear:gear==='D',hand};
   for(const btn of controls){
     const act=btn.dataset.act;
     btn.classList.toggle('coachNext',act===action);
-    if(act==='gas'||act==='brake'){
+    if(isPedal(act)){
       const active=sim.input[act];
       btn.classList.toggle('push',active);
       btn.style.setProperty('--pressure',active?sim.pressure.toFixed(3):'0');
     }
     if(act in states){
-      btn.classList.toggle('on',states[act]);btn.setAttribute('aria-pressed',String(states[act]));
+      btn.classList.toggle('on',states[act]);
+      const value=String(states[act]);
+      if(btn.getAttribute('aria-pressed')!==value)btn.setAttribute('aria-pressed',value);
     }
     if(act==='gear'&&btn.querySelector('b').textContent!==gear)btn.querySelector('b').textContent=gear;
   }
 }
-function paint(now){
-  const dt=last?Math.min(.12,(now-last)/1000):0;
-  last=now;
-  if(mode!=='lights'&&!paused&&world){
-    if(mode==='drive'){
-      const count=Math.ceil(dt/.02);
-      for(let j=0;j<count&&!sim.done;j++)sim.update(dt/count);
-      refresh();
-      world.render(sim);
-    }else if(mode==='prep'){
-      const goal=prepSteps[prep][0];
-      const diff=goal-orbit;
-      if(Math.abs(diff)>.001){orbit+=Math.sign(diff)*Math.min(Math.abs(diff),dt*3.4);redraw=true;}
-      if(redraw)world.render({route,view:prep===5?'inside':'prep',s:0,lane:Chengdong.tracks[route]?.initial??6.02,orbit,t:0});
-    }else if(redraw)world.render({route,s:0,lane:Chengdong.tracks[route]?.initial??5.4,t:0,view:'home'});
-    redraw=false;
-  }
+function requestPaint(){
+  if(!world||queued||paused||mode==='lights')return;
+  queued=true;
   requestAnimationFrame(paint);
 }
-window.addEventListener('resize',()=>{redraw=true;});
+function paint(now){
+  queued=false;
+  if(mode==='lights'||paused||!world)return;
+  const frameMs=last?now-last:0;
+  const dt=Math.min(.12,frameMs/1000);
+  last=now;
+  if(mode==='drive'){
+    const count=Math.ceil(dt/.02);
+    for(let j=0;j<count&&!sim.done;j++)sim.update(dt/count);
+    world.render(sim,frameMs);
+    refresh();
+    requestPaint();
+  }else if(mode==='prep'){
+    const goal=prepSteps[prep][0];
+    const diff=goal-orbit;
+    orbit+=Math.sign(diff)*Math.min(Math.abs(diff),dt*3.4);
+    world.render({route,view:prep===5?'inside':'prep',s:0,lane:Chengdong.tracks[route]?.initial??6.02,orbit,t:0});
+    if(Math.abs(goal-orbit)>.001)requestPaint();
+    else last=0;
+  }else world.render({route,s:0,lane:Chengdong.tracks[route]?.initial??5.4,t:0,view:'home'});
+}
+window.addEventListener('resize',requestPaint);
 readPref();
 initTraining();
 selectRoute(Object.hasOwn(routeNames,location.hash.slice(1))?location.hash.slice(1):'6A');
@@ -506,7 +548,6 @@ try{
   world=createDriveWorld($('world'));
   world.render({route,s:0,lane:Chengdong.tracks[route]?.initial??5.4,t:0,view:'home'});
   $('loading').hidden=true;
-  requestAnimationFrame(paint);
 }catch(error){
   console.error(error);
   $('loading').textContent='3D 加载失败，请在支持 WebGL 的浏览器中打开。下方仍可练习夜间灯光。';

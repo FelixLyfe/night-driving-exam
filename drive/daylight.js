@@ -1,7 +1,7 @@
 'use strict';
 // All textures are authored locally, once. No network assets or clock-dependent
 // noise: the two directions see the same sky, road wear and shadows.
-window.createDaylight=function(T,renderer,scene,paint){
+window.createDaylight=function(T,renderer,scene,paint,mobile){
   const {sin,cos,PI,floor,min,max}=Math;
   let seed=9709;
   const random=()=>((seed=seed*16807%2147483647)/2147483647);
@@ -27,8 +27,10 @@ window.createDaylight=function(T,renderer,scene,paint){
   const haze=0xd9e4eb;
   scene.background=new T.Color(haze);
   scene.fog=new T.FogExp2(haze,.00645);
-  const clouds=paint(2048,1024,(c,w,h)=>{
+  const skyWidth=mobile?1024:2048;
+  const clouds=paint(skyWidth,skyWidth/2,(c,w,h)=>{
     const horizon=h/2;
+    const dx=mobile?3:5,dy=mobile?3:6;
     const noise=field(w,horizon,[[13,7,.64],[27,14,.37],[51,28,.21],[106,56,.105],[205,110,.06],[427,220,.033]]);
     const img=c.createImageData(w,horizon),pixels=img.data;
     const azimuth=new Float32Array(w);
@@ -45,7 +47,7 @@ window.createDaylight=function(T,renderer,scene,paint){
         const glow=cube*cube;
         const i=y*w+x,s=noise[i];
         const cover=smooth(.014,.27,s)*low*high;
-        const edge=s-noise[max(0,y-6)*w+(x+5)%w];
+        const edge=s-noise[max(0,y-dy)*w+(x+dx)%w];
         const white=235+min(17,edge*145+glow*24)-smooth(.17,.43,s)*21;
         const light=glow*49+(toward>.93?Math.pow(toward,220)*117:0);
         const dust=(random()-.5)*2;
@@ -56,6 +58,12 @@ window.createDaylight=function(T,renderer,scene,paint){
       }
     }
     c.putImageData(img,0,0);
+    // Keep the same angular size for the hills and rooftops at either resolution.
+    c.scale(w/2048,h/1024);
+    drawHorizon(c,2048,1024);
+  });
+  function drawHorizon(c,w,h){
+    const horizon=h/2;
     // Fine, hazy hill silhouettes behind the developed area.
     for(let j=0;j<3;j++){
       c.beginPath();c.moveTo(0,h);
@@ -77,9 +85,10 @@ window.createDaylight=function(T,renderer,scene,paint){
         for(let y=b+2;y<horizon;y+=2)c.fillRect(a+3,y,size-4,1);
       }
     }
-  });
+  }
   clouds.wrapS=T.RepeatWrapping;
-  const sky=new T.Mesh(new T.SphereGeometry(285,80,36),new T.MeshBasicMaterial({
+  // The sphere follows the camera and must fit inside the mirror's far plane.
+  const sky=new T.Mesh(new T.SphereGeometry(mobile?200:285,80,36),new T.MeshBasicMaterial({
     map:clouds,side:T.BackSide,fog:false,depthWrite:false
   }));
   sky.renderOrder=-10;
@@ -88,7 +97,7 @@ window.createDaylight=function(T,renderer,scene,paint){
   const sun=new T.DirectionalLight(0xfff0d9,1.78);
   scene.add(sun,sun.target,new T.HemisphereLight(0xddeeff,0xbcae9d,1.89));
   sun.castShadow=true;
-  const size=min(renderer.capabilities.maxTextureSize,matchMedia('(pointer: coarse)').matches?1024:2048);
+  const size=min(renderer.capabilities.maxTextureSize,mobile?1024:2048);
   const shadow=sun.shadow;
   shadow.mapSize.set(size,size);
   Object.assign(shadow.camera,{left:-64,right:64,bottom:-64,top:64,near:1,far:200});

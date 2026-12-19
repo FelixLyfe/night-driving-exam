@@ -2,7 +2,8 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body,h1,h2,h3,p{margin:0}
-body{background:radial-gradient(ellipse at 50% 5%,#192941 0,transparent 67%);min-height:100svh;padding-bottom:env(safe-area-inset-bottom)}
+:root{--top:env(safe-area-inset-top,0px);--bottom:env(safe-area-inset-bottom,0px);--left:env(safe-area-inset-left,0px);--right:env(safe-area-inset-right,0px);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{background:radial-gradient(ellipse at 50% 5%,#192941 0,transparent 67%);min-height:100svh;padding:var(--top) var(--right) var(--bottom) var(--left)}
 button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;color:inherit;font:inherit;font-weight:550;background:none;padding:0;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:background-color .18s,transform .18s,filter .15s}
 button:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
 button:active{transform:scale(.967)}
@@ -51,6 +52,7 @@ h2{font-size:20px;line-height:1.45;font-weight:600;letter-spacing:.03em}
 .options button:nth-child(5) svg{color:#b6a5ff}
 footer{font-size:13px;line-height:1.75;color:#9baac1;text-align:center;padding:23px 0 17px}
 #lightBox{position:fixed;background:#090f1b;z-index:10}
+#lightFrame{inset:var(--top) var(--right) var(--bottom) var(--left);width:calc(100% - var(--left) - var(--right));height:calc(100% - var(--top) - var(--bottom))}
 #lightLoading{height:100%;display:grid;place-content:center;justify-items:center;gap:24px;padding:20px;text-align:center;line-height:1.6}
 #lightLoading .buttons{justify-content:center}
 body:has(#lightBox:not([hidden])),body:has(dialog[open]){overflow:hidden}
@@ -175,13 +177,9 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
   #prepHud,.task,.meta{top:11px;left:11px;padding:9px 11px;font-size:13px;border-radius:12px}.meta{left:auto;right:11px}
   #preparing{padding:19px 17px;gap:13px}#preparing p{font-size:14px}#preparing .buttons{width:100%}#prepNext{flex:1}
   #driveFoot{display:none}
-  body[data-mode=drive] #view{height:clamp(310px,calc(100svh - 324px),565px)}
-  #controls{grid-template-columns:repeat(10,1fr);gap:8px}
-  #controls button{grid-column:span 2;height:72px;gap:3px;font-size:13px;padding:0;border-radius:12px}
-  #controls button:nth-child(6),#controls button:nth-child(7){grid-column:span 2}
-  #controls button:nth-child(n+8){grid-column:span 3}
-  #cruise{width:88px;font-size:13px;gap:4px}#cruise svg{width:17px}
-  #guide{gap:5px;font-size:14px;min-height:62px;padding-block:5px}#desk{padding:0 11px 15px}
+  #controls button{gap:3px;font-size:13px;padding:0;border-radius:12px}
+  #cruise{font-size:13px;gap:4px}#cruise svg{width:17px}
+  #guide{font-size:14px}
   .task,.meta{gap:8px}.task strong{font-size:15px}.task div span,.meta small{font-size:12px;margin-top:2px}#taskArrow{font-size:25px}.meta{min-width:105px}.meta div span{font-size:14px}#limit{font-size:18px;width:36px;height:36px;border-width:3px}
   #modalActions button{font-size:14px}.modalTop{padding:13px 16px}.modalBody{padding:16px}
 }
@@ -191,31 +189,11 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
   .brand{font-size:17px}.brand svg{width:28px;height:28px}
   .tool i{margin:0;width:30px;height:18px}.tool i:after{width:12px}.tool[aria-checked=false] i:after{transform:translateX(-12px)}
 }
-@media(max-width:510px) and (orientation:portrait){
-  #guide{display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:5px 0 8px}
-  #hint{line-height:1.45;min-height:2.9em;display:flex;align-items:center}
-  #cruiseControls{grid-column:1/-1;display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:8px}
-  #cruise,.cruiseStep{width:100%;height:42px}
-  body[data-mode=drive] #view{height:clamp(270px,calc(100svh - 364px),565px)}
-}
 @media(max-height:680px) and (max-width:760px){
-  header,body[data-mode=drive] header{height:50px}#view{height:285px}body[data-mode=drive] #view{height:calc(100svh - 263px);min-height:250px}
-  #controls button{height:57px}#controls svg{height:22px}#guide{font-size:13px;min-height:52px}
-  .options button{height:70px}#cover{padding-top:16px}
-  @media(max-width:510px) and (orientation:portrait){
-    body[data-mode=drive] #view{height:calc(100svh - 306px);min-height:210px}
-    #cruise,.cruiseStep{height:40px}
-  }
+  header{height:50px}#view{height:285px}.options button{height:70px}#cover{padding-top:16px}
 }
 @media(max-height:535px) and (orientation:landscape){
-  .wrap{width:calc(100% - 24px)}header,body[data-mode=drive] header{height:45px}.brand{font-size:16px}.brand svg{width:26px;height:26px}
-  body[data-mode=drive] #view{height:calc(100svh - 165px);min-height:165px}
-  #controls{display:flex;gap:5px}#controls button{flex:1;height:57px;font-size:11px;padding:0;border-radius:9px}#controls svg,#controls b{height:21px;line-height:21px;font-size:17px}
-  #cruise{min-height:32px;font-size:12px;width:85px}
-  .cruiseStep{width:36px;height:32px;border-radius:9px;font-size:21px}
-  #guide{min-height:38px;font-size:12px;padding:0}#desk{padding:0 10px 10px}#driveFoot{display:none}
-  .task,.meta{padding:6px 10px;top:10px}.task strong{font-size:14px}.task div span,.meta small{font-size:11px}.meta div span{font-size:14px}#taskArrow{font-size:24px}
-
+  .wrap{width:calc(100% - 24px)}header{height:45px}.brand{font-size:16px}.brand svg{width:26px;height:26px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
@@ -271,9 +249,6 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
 #examState{color:#c6d5ec;font-size:14px}
 #notice{color:#ffd08b;font-size:min(1em,15px);line-height:1.4}
 #notice:not([hidden])~:is(#hint,#examState){display:none}
-@media(max-width:510px) and (orientation:portrait){
-  #notice{font-size:12px;display:flex;align-items:center;min-height:3.4em}
-}
 
 @media(max-width:760px){
   #trainingPanel{margin-top:15px;width:min(100%,343px)}
@@ -353,4 +328,165 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
 @media(max-width:360px){
   .studyLinks svg{display:none}
   .studyLinks{gap:11px}
+}
+
+/* Keep the road and the controls in the same visible viewport, including
+   browser chrome and device cutouts. Only the road flexes as height changes. */
+@media (pointer:coarse),(max-width:760px),(max-height:535px) and (orientation:landscape){
+  body[data-mode=drive]{height:100svh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none}
+  body[data-mode=drive] .wrap{width:min(1180px,calc(100% - 16px))}
+  body[data-mode=drive] header{flex:none;height:clamp(48px,7svh,62px)}
+  body[data-mode=drive] main,body[data-mode=drive] .shell{display:flex;flex-direction:column;min-height:0;flex:1}
+  body[data-mode=drive] main{padding-bottom:6px}
+  body[data-mode=drive] .shell{border-radius:16px;box-shadow:none}
+  body[data-mode=drive] #view{height:auto;min-height:0;flex:1;container-type:size}
+  body[data-mode=drive] #view, #desk{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #desk{padding:0 10px 10px;touch-action:none}
+  #controls button,#cruiseControls button{transition:none;min-width:0}
+  #controls kbd,#cruise kbd,#driveFoot{display:none}
+  #guide{gap:6px}
+  #repeat,.tool,#dismiss{min-width:44px;min-height:44px}
+  #cruiseControls{gap:6px}
+  #cruiseControls button{height:44px;min-height:44px}
+  .cruiseStep{width:48px}
+  .task,.meta,#observeTag,#prepHud{backdrop-filter:none;background-color:#0c192df5}
+  #locationBtn::after{content:"";position:absolute;inset:0}
+  #controls .pedalBtn::after{height:5px}
+  #controls .pedalBtn.push::after{height:8px}
+  #controls button.push,#desk button:active{transform:none}
+  .tool{touch-action:manipulation}
+  #notice{overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+  dialog{width:min(560px,calc(100% - var(--left) - var(--right) - 20px));max-height:calc(100svh - var(--top) - var(--bottom) - 24px)}
+}
+@media(max-width:760px){
+  nav{gap:5px}.brand{gap:5px;letter-spacing:0}
+  #instructions{margin-inline:-4px}
+  #pauseBtn{gap:3px}
+  #voice{gap:4px}
+  #preparing{min-height:0}
+  .studyLinks button,.segments button,#openAtlas,#trainingModes span,.recordTabs button{min-height:40px}
+  #trainingModes label{-webkit-tap-highlight-color:transparent}
+  #routes{padding-block:8px}
+}
+@container (max-height:329px) and (max-width:544px){
+  #hud .task,#hud .task:has(#locationBtn:not([hidden])),#hud .meta{top:5px;padding:4px 6px;gap:4px;border-radius:9px}
+  #hud .task strong,#hud .meta div span{font-size:13px}
+  #hud .task div span,#hud .meta small,#locationBtn{font-size:10px;line-height:1.3;padding-top:1px;margin:0}
+  #cockpit{height:66px}.dial{font-size:20px}.dial small{margin-top:1px;font-size:9px}
+  #gearInfo{font-size:12px}#handInfo{left:71%}
+  #observeTag{bottom:67px;font-size:11px;padding:5px 8px}
+}
+@media(max-width:350px){
+  .brand{font-size:15px}
+  .brand svg{width:23px}
+  #voice i{display:none}
+}
+
+/* Portrait thumb zones. Transmission and cruise sit above the two hands. */
+@media (max-width:760px) and (min-height:536px),(orientation:portrait) and (max-width:760px),(orientation:portrait) and (pointer:coarse){
+  #desk{
+    --row:clamp(54px,8.4svh,82px);--gap:clamp(6px,1.8vw,10px);
+    display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) repeat(2,minmax(0,2.35fr));
+    grid-template-rows:clamp(44px,5.7svh,54px) 44px repeat(2,var(--row));
+    gap:var(--gap);padding:0 var(--gap) var(--gap);
+  }
+  #controls,#guide{display:contents}
+  #hint,#notice,#examState{grid-area:1/1/2/-1;align-self:center;max-height:100%;padding:0 48px 0 3px;line-height:1.38;font-size:clamp(13px,3.5vw,16px)}
+  #notice{font-size:clamp(12px,3.3vw,15px)}
+  #repeat{grid-area:1/8/2/9;justify-self:end;align-self:center;height:44px}
+  #cruiseControls{grid-area:2/5/3/-1;display:grid;grid-template-columns:minmax(44px,1fr) minmax(75px,1.72fr) minmax(44px,1fr);gap:var(--gap)}
+  #cruiseControls button{width:100%;padding:0}
+  #cruise{font-size:clamp(12px,3.3vw,15px)}
+  #controls button{height:100%;padding:0;gap:3px;font-size:clamp(13px,3.4vw,16px)}
+  #controls button[data-act=gear],#controls button[data-act=hand]{flex-direction:row;gap:5px}
+  #controls [data-act=gear]{grid-area:2/1/3/3}
+  #controls [data-act=hand]{grid-area:2/3/3/5}
+  #controls [data-act=gear] b,#controls [data-act=hand] b{font-size:17px}
+  #controls [data-act=leftLight]{grid-area:3/1/4/3}
+  #controls [data-act=look]{grid-area:3/3/4/5}
+  #controls [data-act=rightLight]{grid-area:3/5/4/7}
+  #controls [data-act=left]{grid-area:4/1/5/4}
+  #controls [data-act=right]{grid-area:4/4/5/7}
+  #controls [data-act=brake]{grid-area:3/7/5/8}
+  #controls [data-act=gas]{grid-area:3/8/5/9}
+  #controls .pedalBtn{gap:12px;font-weight:600;font-size:clamp(14px,3.8vw,18px)}
+  #controls .pedal{height:39px;width:20px}
+  #controls [data-act=brake] .pedal{width:36px;height:26px;margin:6.5px 0}
+  #desk:has(#cruiseControls[hidden]){grid-template-rows:0 44px repeat(2,var(--row))}
+  #desk:has(#cruiseControls[hidden]) :is(#examState,#repeat){grid-row:2}
+  #desk:has(#cruiseControls[hidden]) #examState{grid-column:5/-1;text-align:center;font-size:12px}
+  #controls b[id$=Timer],#controls svg{height:clamp(20px,3.2svh,26px);line-height:1.35}
+}
+@media(max-width:350px),(max-height:620px) and (orientation:portrait){
+  #cruise svg{display:none}
+  #controls .pedalBtn small{font-size:11px;margin-left:2px}
+  #controls button[data-act=gear],#controls button[data-act=hand]{font-size:12px;gap:2px}
+  #controls [data-act=hand] b{font-size:15px}
+  #controls button{border-radius:9px}
+}
+
+/* A single tool strip above the road keeps landscape controls in thumb reach. */
+@media(max-height:535px) and (orientation:landscape){
+  body[data-mode=home] #view{min-height:0;height:clamp(218px,calc(100svh - var(--top) - var(--bottom) - 111px),310px)}
+  #cover{padding:0 3%;justify-content:center}
+  #cover h1{font-size:27px;margin:4px 0 0}
+  #cover p,.location{font-size:13px}
+  #trainingPanel{width:min(100%,326px);margin-top:8px}
+  #trainingModes span{font-size:13px;min-height:36px}
+  .trainingInfo{font-size:12px;min-height:31px}
+  #cover .buttons{margin-top:5px}
+  #cover .buttons button{font-size:14px;min-height:44px;padding-inline:15px}
+  #routes{padding:6px 10px}
+  #routeSummary{display:none}
+  body[data-mode=prep]{height:100svh;height:100dvh;display:flex;flex-direction:column}
+  body[data-mode=prep] header{flex:none}
+  body[data-mode=prep] main,body[data-mode=prep] .shell{display:flex;flex:1;flex-direction:column;min-height:0}
+  body[data-mode=prep] main{padding-bottom:3px}
+  body[data-mode=prep] #view{flex:1;min-height:0}
+  #prepHud{top:7px;left:7px;font-size:12px;padding:6px 9px;border-radius:8px}
+  #preparing{flex-wrap:nowrap;min-height:78px;padding:6px 12px;gap:9px}
+  #preparing h2{font-size:15px}
+  #preparing p{font-size:12px;line-height:1.4;margin-top:3px}
+  #preparing .buttons{width:auto;gap:7px}
+  #preparing button{min-height:44px;min-width:0;font-size:14px;padding-inline:14px;white-space:nowrap}
+  #prepNext{flex:none;width:117px}
+  body[data-mode=drive]{--tools:154px;--bar:50px}
+  body[data-mode=drive] header.wrap{position:absolute;z-index:3;right:calc(var(--right) + 11px);top:var(--top);height:var(--bar);width:var(--tools)}
+  body[data-mode=drive] .brand,body[data-mode=drive] .tool span,body[data-mode=drive] #voice i{display:none}
+  body[data-mode=drive] nav{gap:0;margin-left:auto}
+  body[data-mode=drive] #instructions{margin:0}
+  body[data-mode=drive] #pauseBtn{font-size:13px;gap:3px;min-width:60px}
+  body[data-mode=drive] main{padding-bottom:2px}
+  body[data-mode=drive] .shell{border:none;border-radius:0;background:transparent}
+  body[data-mode=drive] #view{border-radius:12px;border:1px solid var(--edge)}
+  #desk{display:contents}
+  #guide{order:-1;height:var(--bar);min-height:0;flex:none;font-size:13px;line-height:1.3;gap:5px;padding:0 var(--tools) 0 3px}
+  #hint,#notice,#examState{max-height:100%;line-height:1.3;font-size:inherit}
+  #cruise{min-height:44px;font-size:13px;width:94px;gap:3px}
+  #cruiseControls,.cruiseStep{gap:4px;border-radius:10px}
+  #controls{grid-template-columns:repeat(7,minmax(0,1fr)) repeat(2,minmax(0,1.45fr));gap:clamp(4px,.8vw,9px);padding:6px 0 4px}
+  #controls button{height:clamp(51px,15svh,71px);font-size:13px;padding:0;gap:2px;border-radius:10px}
+  #controls [data-act=gear],#controls [data-act=hand]{order:1}
+  #controls .pedalBtn{order:2}
+  #controls svg,#controls b,#controls b[id$=Timer]{height:21px;line-height:21px;font-size:16px}
+  #controls [data-act=brake] .pedal{height:18px;margin:1.5px auto}
+  #hud .task,#hud .task:has(#locationBtn:not([hidden])),.meta{top:6px;padding:5px 8px;gap:5px;border-radius:10px;min-width:0}
+  #hud .task{left:6px}.meta{right:6px}
+  .task strong,.meta div span{font-size:14px}
+  .task div span,.meta small,#locationBtn{font-size:11px;line-height:1.3;margin-top:0;padding-top:1px}
+  #limit{width:34px;height:34px;border-width:3px;font-size:17px}
+  #taskArrow{font-size:21px}
+}
+@media(max-height:350px) and (orientation:landscape){
+  #cover .location{display:none}
+  #cover h1{margin:0}
+}
+@media(max-height:535px) and (orientation:landscape) and (max-width:700px){
+  body[data-mode=drive]{--tools:142px}
+  body[data-mode=drive] #pauseBtn{min-width:52px}
+  #guide{font-size:12px;gap:2px}
+  #cruise{width:72px;font-size:12px}
+  .cruiseStep{width:44px}
+  #cruise svg{display:none}
+  #controls button{font-size:12px}
 }
