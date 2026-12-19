@@ -1,6 +1,11 @@
 'use strict';
 
 const embeddedFull = document.documentElement.dataset.full === 'true' || window.frameElement?.name === 'c2-full';
+const trainingNames = {learn:'新手教学', practice:'日常练习', exam:'模拟考试'};
+const requestedMode = window.frameElement?.dataset?.training ?? document.documentElement.dataset.training;
+const training = Object.hasOwn(trainingNames, requestedMode) ? requestedMode : 'practice';
+const strict = training === 'exam';
+const deferReview = strict && embeddedFull;
 const scenes = [
   ['请开启前照灯', 'low'],
   ['夜间通过急弯', 'flash'],
@@ -20,6 +25,13 @@ const scenes = [
 ];
 const names = {low:'近光灯', high:'远光灯', flash:'远近光交替', park:'示廓灯', off:'灯光已关闭'};
 const expected = {...names, park:'示廓灯 + 双闪灯', off:'关闭所有灯光'};
+const teachingNotes = {
+  low:'近光灯会保留，已开启时无需重复操作',
+  high:'留意「没有路灯、照明不良」，本题要用远光灯',
+  flash:'每道交替题都要重新操作，结束时保持近光',
+  park:'示廓灯和双闪灯是两个开关，需要同时开启',
+  off:'「关闭灯光」会同时关闭车灯和双闪灯'
+};
 const byId = id => document.getElementById(id);
 const keys = Array.from(byId('keys').querySelectorAll('button'));
 const panel = byId('panel');
@@ -53,15 +65,62 @@ function setPhase(value) {
   byId('welcome').hidden = phase !== 'home';
   byId('result').hidden = phase !== 'end';
   byId('exam').hidden = !active;
-  byId('showBank').hidden = byId('showHelp').hidden = active;
+  byId('showBank').hidden = byId('showHelp').hidden = active || strict;
   byId('pauseExam').hidden = !active;
   byId('timer').hidden = phase !== 'answer';
   byId('signal').hidden = phase === 'answer';
-  keys.forEach(key => { key.disabled = active && phase !== 'answer'; });
+  keys.forEach(key => { key.disabled = (active || strict) && phase !== 'answer'; });
   updateTip();
 }
 
+function matchesAnswer(answer) {
+  return alternated === (answer === 'flash')
+    && lamp === (answer === 'flash' ? 'low' : answer)
+    && hazard === (answer === 'park');
+}
+
+function nextAction(answer) {
+  if (matchesAnswer(answer)) return '灯光已符合要求，保持当前状态';
+  if (alternated && answer !== 'flash') return '本题误用了交替，应选' + expected[answer];
+  if (answer === 'off') return '点「关闭灯光」关掉所有灯';
+  if (answer === 'park') {
+    if (lamp === 'park') return '示廓灯已开，再点「双闪灯」';
+    return hazard ? '保持双闪，点「示廓灯」' : '点「示廓灯」，再开「双闪灯」';
+  }
+  if (hazard) return '先点「双闪灯」关闭双闪';
+  if (answer === 'flash') return alternated ? '交替结束后切回近光灯' : '点一次「远近光交替」';
+  if (answer === 'low' && previous === 'high') return '本题应选近光灯，远光切近光会被记为交替';
+  return '点「' + names[answer] + '」';
+}
+
+function updateCoach() {
+  const coach = byId('lightCoach');
+  const last = reports[reports.length - 1];
+  let text = '', error = false;
+  if (phase === 'answer' && training === 'learn') {
+    const answer = scenes[sequence[index]][1];
+    text = nextAction(answer);
+    error = alternated && answer !== 'flash';
+  } else if (last && (phase === 'read' || phase === 'cue')) {
+    error = !last.correct;
+    text = last.correct ? '上一题正确' : '上一题错误' + (embeddedFull ? ' · −15 分' : '');
+    if (error && training === 'learn') text += ' · 应选' + expected[last.answer];
+  }
+  coach.hidden = !text;
+  coach.classList.toggle('error', error);
+  coach.textContent = text;
+}
+
 function updateTip() {
+  if (strict) return;
+  updateCoach();
+  if (phase === 'answer' && training === 'learn') {
+    const answer = scenes[sequence[index]][1];
+    byId('tip').textContent = alternated && answer !== 'flash'
+      ? '本题已记录交替操作，再切换灯光也无法取消'
+      : teachingNotes[answer];
+    return;
+  }
   if (phase === 'answer' && alternated) {
     byId('tip').textContent = '本题已完成远近光交替';
     return;
@@ -116,6 +175,7 @@ function flashLights() {
 
 function operate(action) {
   if (panel.open || !['home', 'end', 'answer'].includes(phase)) return;
+  if (strict && phase !== 'answer') return;
   if (phase === 'answer' && performance.now() >= deadline) { finishCommand(); return; }
   stopFlash();
   if (action === 'hazard') {
@@ -314,9 +374,7 @@ function finishCommand() {
   const remaining = deadline - performance.now();
   if (remaining > 0) { expireAfter(Math.ceil(remaining), generation, finishCommand); return; }
   const [text, answer] = scenes[sequence[index]];
-  const correct = alternated === (answer === 'flash')
-    && lamp === (answer === 'flash' ? 'low' : answer)
-    && hazard === (answer === 'park');
+  const correct = matchesAnswer(answer);
   reports.push({text, answer, actual:describeState(), correct});
   if (++index < sequence.length) readCommand();
   else finishExam();
@@ -335,6 +393,11 @@ function startExam() {
 function finishExam() {
   cancelStep();
   setPhase('end');
+  if (deferReview) {
+    byId('conclusion').textContent = '灯光考试已完成';
+    byId('summary').textContent = '道路考试结束后统一查看成绩和复盘';
+    return;
+  }
   const correct = reports.slice(1, 6).filter(row => row.correct).length;
   const passed = reports.every(row => row.correct);
   const message = '场景答对 ' + correct + ' / 5　·　开灯' + (reports[0].correct ? '正确' : '错误') + '　·　关灯' + (reports[6].correct ? '正确' : '错误');
@@ -421,7 +484,10 @@ panel.addEventListener('click', event => {
   if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closePanel();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseExam(); });
-byId('scenes').innerHTML = scenes.slice(1, 14).map(([text, answer], i) =>
+byId('lightTraining').textContent = '科目三 · ' + trainingNames[training];
+byId('lightFoot').hidden = strict;
+byId('showReview').hidden = deferReview;
+if (!strict) byId('scenes').innerHTML = scenes.slice(1, 14).map(([text, answer], i) =>
   '<li><span class="no">' + String(i + 1).padStart(2, '0') + '</span><span>' + text + '</span><strong class="' + answer + '">' + expected[answer] + '</strong></li>'
 ).join('');
 renderVoice();
@@ -449,8 +515,10 @@ if (window.parent !== window) {
       if(phase!=='end')return;
       send({action:'continue', reports:reports.map(row=>({...row,expected:expected[row.answer]}))});
     }
-    byId('goHome').textContent='重考灯光';
-    byId('goHome').onclick=startExam;
+    if(!deferReview){
+      byId('goHome').textContent='重考灯光';
+      byId('goHome').onclick=startExam;
+    }
     for(const id of ['retry','retryNow']){
       byId(id).textContent='继续道路考试';
       byId(id).onclick=proceed;

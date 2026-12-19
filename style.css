@@ -157,6 +157,8 @@ h1,.hero h2{font-size:clamp(36px,4.3vw,50px);font-weight:650;letter-spacing:.063
 #remaining{height:100%;background:var(--mint);border-radius:6px;transform-origin:left}
 .urgent #remaining{background:#ffbb77}
 .urgent #seconds{color:#ffcf9e}
+#lightCoach{margin-top:15px;background:#08192de8;border:1px solid #92ffe240;border-radius:12px;color:#95ffdf;font-size:15px;line-height:1.45;padding:6px 13px}
+#lightCoach.error{color:#ffd192;background:#321f15eb;border-color:#ffcd823b}
 #result h2{font-size:clamp(34px,3.8vw,46px)}
 dialog{
   width:min(580px,calc(100% - 32px));max-width:none;
@@ -261,6 +263,7 @@ dialog .actions button{flex:1;padding:0 10px}
   #exam{padding-inline:14px}
   #prompt{font-size:clamp(22px,5.85vw,29px);line-height:1.45;margin-top:17px}
   #timer,.signal{margin-top:17px}
+  #lightCoach{margin-top:10px;font-size:13px;padding:5px 10px}
   #seconds{font-size:30px}
   .signal{font-size:14px;padding:8px 14px}
   .track{margin-top:9px;height:5px}
@@ -305,6 +308,7 @@ dialog .actions button{flex:1;padding:0 10px}
   .keys svg{height:30px}
   #prompt{margin-top:9px}
   #timer,.signal{margin-top:12px}
+  #lightCoach{margin-top:5px;font-size:12px;padding:3px 7px}
   .foot{margin-top:8px}
 }
 @media(max-height:520px) and (orientation:landscape){
@@ -316,6 +320,7 @@ dialog .actions button{flex:1;padding:0 10px}
   #start,.hero .actions button{font-size:14px;min-height:37px;min-width:114px}
   #prompt{font-size:21px;margin-top:8px;max-width:100%}#timer,.signal{margin-top:9px;font-size:13px}
   #seconds{font-size:25px}.track{margin-top:6px}
+  #lightCoach{margin-top:5px;font-size:12px;padding:3px 8px}
   .dashboard{padding:3px 10px 10px}.dashHead{padding-bottom:1px}.dashHead .tool{min-height:32px}
   .keys{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.keys button{height:74px;gap:3px;font-size:12px;padding:0}
   .keys svg{width:35px;height:30px}.keys kbd,.foot{display:none}

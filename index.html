@@ -7,7 +7,7 @@
   <title>科目三模拟考试 · C2 自动挡 · 济南城东</title>
   <meta name="description" content="济南城东备考练习，C2 自动挡六号线 A、B 段模拟和通用路线。3D 道路驾驶、夜间灯光模拟、语音口令和逐项复盘。">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="drive/style.css?v=flow1">
+  <link rel="stylesheet" href="drive/style.css?v=modes1">
 </head>
 <body data-mode="home">
 <svg xmlns="http://www.w3.org/2000/svg" class="definitions" aria-hidden="true"><defs>
@@ -30,11 +30,12 @@
   <symbol id="switch" viewBox="0 0 32 32"><path d="M15 5 3 16l12 11v-6h14V11H15Z"/></symbol>
   <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   <symbol id="ok" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 6 4 2 4.5V19c4-.5 7-.5 10 1.5 3-2 6-2 10-1.5V4.5C18 4 15 4 12 6v14.5"/></symbol>
   <symbol id="flag" viewBox="0 0 32 32"><path d="M6 29V4c8-4 12 5 20 1v14c-8 4-12-5-20-1"/></symbol>
 </defs></svg>
 
 <header class="wrap">
-  <div class="brand"><svg><use href="#steer"/></svg>科三练习室<small>C2 自动挡</small></div>
+  <div class="brand"><svg><use href="#steer"/></svg>科三练习室<small id="trainingBadge">C2 自动挡</small></div>
   <nav>
     <button class="tool" id="instructions" aria-label="操作说明"><svg><use href="#help"/></svg><span>操作说明</span></button>
     <button class="tool" id="voice" role="switch" aria-label="语音播报" aria-checked="true"><svg><use href="#audio"/></svg><span>语音播报</span><i></i></button>
@@ -50,6 +51,17 @@
         <div class="location"><svg><use href="#pin"/></svg>济南 · 城东驾考中心</div>
         <h1>科目三模拟考试</h1>
         <p><b id="routeTitle">六号线 A 段</b><span> / </span><b id="mileage">约 3.4 公里</b><span> / </span>随机 5 题灯光</p>
+        <div id="trainingPanel">
+          <div id="trainingModes" role="radiogroup" aria-label="训练模式" aria-describedby="trainingDesc">
+            <label><input type="radio" name="training" value="learn"><span><svg aria-hidden="true"><use href="#book"/></svg>新手教学</span></label>
+            <label><input type="radio" name="training" value="practice" checked><span><svg aria-hidden="true"><use href="#steer"/></svg>日常练习</span></label>
+            <label><input type="radio" name="training" value="exam"><span><svg aria-hidden="true"><use href="#flag"/></svg>模拟考试</span></label>
+          </div>
+          <div class="trainingInfo">
+            <span id="trainingDesc" aria-live="polite">简要提示 · 建议车速 · 即时扣分</span>
+            <label id="examOption" hidden><input type="checkbox" id="examCruise">允许巡航</label>
+          </div>
+        </div>
         <div class="buttons">
           <button class="primary" id="begin"><svg><use href="#play"/></svg>开始全程模拟</button>
           <button class="secondary" id="roadOnly">只练道路 <svg><use href="#forward"/></svg></button>
@@ -58,8 +70,7 @@
       <div id="prepHud" hidden><span id="prepLabel">上车准备</span><b id="prepStep"></b></div>
       <div id="hud" hidden>
         <div class="task"><span id="taskArrow">↑</span><div><strong id="taskName"></strong><span id="distance"></span><button id="locationBtn" hidden title="查看当前位置与实车视频"></button></div></div>
-        <div class="meta"><strong id="limit">40</strong><div><span id="score">100 分</span><small id="meter">0 m</small></div></div>
-        <div class="notice" id="notice" hidden></div>
+        <div class="meta"><strong id="limit">40</strong><div><span id="score">100 分</span><small id="meter">0 m</small><small id="suggestion" hidden></small></div></div>
         <div id="observeTag" hidden></div>
         <div id="mirror" aria-hidden="true"></div>
         <div id="cockpit" aria-hidden="true">
@@ -114,7 +125,9 @@
     </section>
     <section id="desk" hidden>
       <div id="guide">
+        <span id="notice" role="status" hidden></span>
         <span id="hint"></span>
+        <span id="examState" hidden></span>
         <button id="repeat" title="重播口令" aria-label="重播口令"><svg><use href="#audio"/></svg></button>
         <div id="cruiseControls" role="group" aria-label="巡航调速">
           <button id="cruiseDown" class="cruiseStep" data-act="cruiseDown" aria-label="巡航设定速度降低 1 km/h" aria-keyshortcuts="-" title="巡航减速 1 km/h（−）" disabled>−</button>
@@ -126,9 +139,9 @@
         </div>
       </div>
       <div id="controls">
-        <button data-act="leftLight"><svg><use href="#switch"/></svg>左灯<kbd>Q</kbd></button>
+        <button data-act="leftLight"><svg><use href="#switch"/></svg><b id="leftTimer" hidden></b>左灯<kbd>Q</kbd></button>
         <button data-act="look"><svg><use href="#eye"/></svg>观察<kbd>V</kbd></button>
-        <button data-act="rightLight"><svg class="flip"><use href="#switch"/></svg>右灯<kbd>E</kbd></button>
+        <button data-act="rightLight"><svg class="flip"><use href="#switch"/></svg><b id="rightTimer" hidden></b>右灯<kbd>E</kbd></button>
         <button data-act="gear"><b>P</b><span>换挡</span><kbd>G</kbd></button>
         <button data-act="hand"><b>Ⓟ</b>手刹<kbd>H</kbd></button>
         <button data-act="left"><svg><use href="#back"/></svg>左打<kbd>←</kbd></button>
@@ -145,6 +158,9 @@
   <div class="modalTop"><h2 id="modalTitle"></h2><button aria-label="关闭" id="dismiss"><svg><use href="#close"/></svg></button></div>
   <div class="modalBody">
     <section id="helpPanel" hidden>
+      <h3>训练模式</h3>
+      <p>新手教学会标出下一步操作，出错时说明改法。日常练习只给简短提示。两种模式都显示建议车速、转向灯倒计时和即时扣分。</p>
+      <p>模拟考试保留项目口令、车速和限速牌，需自行观察、计时和判断车距。成绩和错题在结束时公布。巡航默认关闭，可在首页勾选「允许巡航」。</p>
       <h3>全程模拟</h3>
       <p>先检查车辆并系好安全带，再完成开灯、5 个随机灯光场景和关灯。点击「继续道路考试」进入驾驶。单练道路会跳过准备及灯光。</p>
       <h3>起步和停车</h3>
@@ -153,7 +169,7 @@
       <p>轻点油门 ↑ 或刹车 ↓，每次微调约 1 km/h。长按逐渐加力，踏板下方的彩条显示力度。松开后缓慢滑行。刹车优先，松开刹车后需重新按油门。</p>
       <p>Q、E 控制左右转向灯，V 观察周围。打灯后观察，灯亮满 3 秒再执行对应操作。换向或重新打灯后须再次观察。点击方向键 ← 或 → 确认方向，系统辅助完成转向并回正。</p>
       <h3>观察来车</h3>
-      <p>变道和超车前按 V 查看目标车道。观察信息保留 5 秒，橙色表示有冲突。减速让车通过，重新观察再打方向。返回原车道前要与被超车辆拉开距离。</p>
+      <p>变道和超车前按 V 查看目标车道。教学和日常练习中的观察信息保留 5 秒，橙色表示有冲突。减速让车通过，重新观察再打方向。返回原车道前要与被超车辆拉开距离。</p>
       <p>掉头可提前打左灯，减速至 15 km/h 以内。距掉头口 30 米内按 V 查看对向车辆，必要时在入口 5 米之前停车等候。确认有空隙后左打，已停车时再踩油门起步。</p>
       <h3>定速巡航</h3>
       <p>挂 D 挡行驶时，点击「定速巡航」或按 C 保持当前车速。绿色按钮显示设定速度。点击两侧的「−」「+」或按键盘上的减号、加号键，每次调整 1 km/h。可连续点击，实际车速会平顺跟上。</p>
@@ -161,7 +177,7 @@
       <p>巡航不会根据限速、路口或前车自动减速。需要减速或让行时请主动刹车。</p>
       <h3>练习评分</h3>
       <p>从 100 分开始，灯光错误、漏观察、打灯不足、未减速等会扣分，危险操作触发模拟制动。90 分及以上为本页练习达标。分项练习只评所选区间。</p>
-      <p>路程、提示和扣分为本页模拟设定，仅用于熟悉操作流程。六号线 A、B 段参考公开实车视频，路名、点位和指令时机有估算。驾驶中点击左上角路名可暂停并查看路线图。通用路线为虚拟街道。</p>
+      <p>路程、提示和扣分为本页模拟设定，仅用于熟悉操作流程。六号线 A、B 段参考公开实车视频，路名、点位和指令时机有估算。教学和日常练习中点击左上角路名可暂停并查看路线图。通用路线为虚拟街道。</p>
     </section>
     <section id="routePanel" hidden></section>
     <section id="pausePanel" hidden><p>当前项目、车速和操作已暂停。</p></section>
@@ -187,7 +203,7 @@
 <script src="drive/atlas.js?v=cd1"></script>
 <script src="drive/world.js?v=flow1"></script>
 <script src="drive/flow.js?v=flow1"></script>
-<script src="drive/sim.js?v=flow1"></script>
-<script src="drive/main.js?v=flow1"></script>
+<script src="drive/sim.js?v=modes1"></script>
+<script src="drive/main.js?v=modes1"></script>
 </body>
 </html>

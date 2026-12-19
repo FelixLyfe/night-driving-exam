@@ -10,6 +10,29 @@ const assignments={ArrowUp:'gas',ArrowDown:'brake',ArrowLeft:'left',ArrowRight:'
 const pressed=new Map();
 const labels={all:'道路驾驶',lane:'直线与变道',cross:'路口与转弯',pass:'超车与掉头',park:'靠边停车'};
 const routeNames={'6A':'六号线 A 段','6B':'六号线 B 段',generic:'通用路线'};
+const trainingNames={learn:'新手教学',practice:'日常练习',exam:'模拟考试'};
+const descriptions={learn:'逐步引导 · 建议车速 · 即时纠错',practice:'简要提示 · 建议车速 · 即时扣分',exam:'无操作提示 · 考后复盘'};
+let training='practice';
+function selectTraining(key){
+  if(mode!=='home'||!Object.hasOwn(trainingNames,key))return;
+  training=key;
+  for(const radio of document.querySelectorAll('[name=training]'))radio.checked=radio.value===key;
+  set('trainingDesc',descriptions[key]);
+  $('examOption').hidden=key!=='exam';
+}
+function initTraining(){
+  try{
+    selectTraining(localStorage.getItem('c2-training')||'practice');
+    $('examCruise').checked=localStorage.getItem('c2-exam-cruise')==='on';
+  }catch{}
+  $('trainingModes').onchange=e=>{
+    selectTraining(e.target.value);
+    try{localStorage.setItem('c2-training',training);}catch{}
+  };
+  $('examCruise').onchange=()=>{
+    try{localStorage.setItem('c2-exam-cruise',$('examCruise').checked?'on':'off');}catch{}
+  };
+}
 let route='6A';
 function selectRoute(key){
   if(!Object.hasOwn(routeNames,key))return;
@@ -70,10 +93,16 @@ async function speak(id){
     buffers.delete(id);if(mode==='drive'&&ticket===request)notice('语音暂时不可用，请看屏幕提示');
   }
 }
-function notice(message){
+let faultAt=null;
+function notice(message,fault=false){
+  const now=sim?.t||0;
+  // A steering confirmation must not overwrite a deduction from the same input.
+  if(!fault&&faultAt!==null&&now<tipUntil)return;
+  if(fault&&now===faultAt)message=$('notice').textContent+' '+message;
+  faultAt=fault?now:null;
   $('notice').hidden=false;
   $('notice').textContent=message;
-  tipUntil=(sim?.t||0)+2.5;
+  tipUntil=now+(fault&&training==='learn'?4:2.5);
 }
 function release(){
   pressed.clear();
@@ -86,9 +115,13 @@ function release(){
 function change(value){
   quiet();release();mode=value;paused=false;redraw=true;last=0;
   document.body.dataset.mode=value;
+  const exam=training==='exam';
+  set('trainingBadge',value==='home'?'C2 自动挡':trainingNames[training]);
+  $('instructions').hidden=exam&&value!=='home';
   $('cover').hidden=$('routes').hidden=$('shortcuts').hidden=$('foot').hidden=value!=='home';
   $('prepHud').hidden=$('preparing').hidden=value!=='prep';
-  $('hud').hidden=$('desk').hidden=$('driveFoot').hidden=value!=='drive';
+  $('hud').hidden=$('desk').hidden=value!=='drive';
+  $('driveFoot').hidden=value!=='drive'||exam;
   $('pauseBtn').hidden=value!=='drive';
   $('lightBox').hidden=value!=='lights';
   if(frame){
@@ -114,9 +147,10 @@ function prepare(isFull){
 function showPrep(){
   const [,title,body,next]=prepSteps[prep];
   $('prepStep').textContent=(prep+1)+' / '+prepSteps.length;
-  $('prepTitle').textContent=title;
-  $('prepText').textContent=body;
-  $('prepNext').textContent=next;
+  set('prepTitle',training==='exam'&&prep===prepSteps.length-1?'座椅、后视镜和安全带':title);
+  $('prepText').hidden=training!=='learn';
+  set('prepText',training==='learn'?body:'');
+  set('prepNext',training==='exam'?'确认':next);
   redraw=true;
 }
 function lights(){
@@ -129,8 +163,9 @@ function lights(){
   frame.title='夜间灯光模拟考试';
   frame.hidden=true;
   frame.name=full?'c2-full':'c2-light';
-  if(embeddedLights)frame.srcdoc=full?embeddedLights.replace('<html ', '<html data-full="true" '):embeddedLights;
-  else frame.src='lights.html?v=fix1';
+  frame.dataset.training=training;
+  if(embeddedLights)frame.srcdoc=embeddedLights.replace('<html ', '<html data-training="'+training+'" data-full="'+full+'" ');
+  else frame.src='lights.html?v=modes1';
   $('lightBox').append(frame);
   lightTimer=setTimeout(()=>{
     $('lightLoadText').textContent='灯光考试加载超时，请检查网络后重试。';
@@ -155,8 +190,13 @@ window.addEventListener('message',e=>{
 function drive(key){
   unlock();
   change('drive');
-  part=key;tipUntil=0;
-  sim=new DriveSession(key,{speak,notice,finish:complete},route);
+  part=key;tipUntil=0;faultAt=null;
+  set('notice','');
+  sim=new DriveSession(key,{speak,notice,finish:complete},route,undefined,{training,examCruise:$('examCruise').checked});
+  $('hint').hidden=$('score').hidden=$('taskArrow').hidden=training==='exam';
+  $('examState').hidden=training!=='exam';
+  set('examState',routeNames[route]+' · '+labels[part]);
+  $('cruiseControls').hidden=$('cruise').disabled=!sim.cruiseAllowed;
   if(full){
     const mistakes=lightReport.filter(item=>!item.correct);
     sim.records.unshift({name:'上车准备',issues:[],loss:0},{name:'夜间灯光',issues:mistakes.map(a=>a.text+'，实际操作为'+a.actual+'，应为'+a.expected),loss:Math.min(100,mistakes.length*15)});
@@ -197,7 +237,7 @@ function complete(test){
   const summary=document.createElement('strong');
   summary.className='total';summary.textContent=test.score+' / 100';
   const desc=document.createElement('p');
-  desc.textContent=routeNames[route]+' · '+(full?'全程模拟':labels[part])+' · '+test.records.length+' 项，'+test.records.filter(row=>row.loss>0).length+' 项扣分。练习评分仅供参考。';
+  desc.textContent=trainingNames[training]+' · '+routeNames[route]+' · '+(full?'全程模拟':labels[part])+' · '+test.records.length+' 项，'+test.records.filter(row=>row.loss>0).length+' 项扣分。练习评分仅供参考。';
   box.append(summary,desc);
   for(const item of test.records){
     const row=document.createElement('div');
@@ -245,6 +285,7 @@ $('voice').onclick=()=>{
 $('repeat').onclick=()=>{if(voice){unlock();speak(sim.step.clip);}else notice('请先打开语音播报');};
 function down(action,id){
   if(mode!=='drive'||paused||pressed.has(id)||sim.done)return;
+  if(!sim.cruiseAllowed&&action.startsWith('cruise'))return;
   if(context?.state!=='running')unlock();
   // A keyboard and a finger can hold the same control at once.
   const alreadyDown=Array.from(pressed.values()).includes(action);
@@ -291,7 +332,7 @@ function set(id,value){
 function renderObservation(){
   const tag=$('observeTag');
   const active=sim.watchingTraffic;
-  tag.hidden=!active&&Math.abs(sim.look)<.02;
+  tag.hidden=training==='exam'||(!active&&Math.abs(sim.look)<.02);
   if(tag.hidden)return;
   tag.classList.toggle('traffic',active);
   tag.classList.toggle('looking',!!sim.look);
@@ -319,24 +360,35 @@ function renderObservation(){
 }
 function refresh(){
   const {step,s,displaySpeed,gear,hand,indicator,look}=sim;
+  const exam=training==='exam';
+  const {text:hint,action}=sim.guidance();
   const dist=Math.ceil(sim.distance);
-  const arrow=step.type==='turn'?((sim.track?step.uturn:step.i===13)?'↶':step.dir<0?'↰':'↱'):step.dir===1?'↗':step.dir===-1?'↖':'↑';
+  const arrow=step.type==='turn'?(sim.isUTurn?'↶':step.dir<0?'↰':'↱'):step.dir===1?'↗':step.dir===-1?'↖':'↑';
   set('taskName',step.name);set('taskArrow',arrow);
-  const text=step.type==='start'?(sim.ready?'保持车道':'准备驶出'):dist?dist+' m'+(s>=sim.stop?' 剩余':''):'正在通过';
-  $('locationBtn').hidden=!sim.track;
+  let text=dist?dist+' m'+(s>=sim.stop?' 剩余':''):'正在通过';
+  if(step.type==='start')text=exam?'':sim.ready?'保持车道':'准备驶出';
+  $('locationBtn').hidden=exam||!sim.track;
   if(sim.track)set('locationBtn',route+' · '+sim.track.locate(s)+'  ›');
-  const waiting=step.signal&&sim.timeAtLight!==null&&sim.light==='red';
-  set('distance',waiting?text+' · 红灯 '+Math.ceil(15-sim.t+sim.timeAtLight)+' s':text);set('limit',sim.limit);set('score',sim.score+' 分');set('meter',(s/1000).toFixed(2)+' km');
+  const waiting=!exam&&step.signal&&sim.timeAtLight!==null&&sim.light==='red';
+  set('distance',waiting?text+' · 红灯 '+Math.ceil(15-sim.t+sim.timeAtLight)+' s':text);set('limit',sim.limit);set('score',exam?'':sim.score+' 分');set('meter',(s/1000).toFixed(2)+' km');
+  const suggested=sim.suggestedSpeed;
+  $('suggestion').hidden=suggested===null;
+  set('suggestion',suggested===null?'':suggested===0?'建议停车':'建议 ≤'+suggested+' km/h');
+  for(const [id,dir] of [['leftTimer',-1],['rightTimer',1]]){
+    const time=indicator===dir?sim.signalCountdown:null;
+    $(id).hidden=time===null;
+    set(id,time===null?'':time.toFixed(1)+'s');
+  }
   const target=sim.cruiseSetting,cruising=target!==null;
   set('cruiseLabel',cruising?'巡航 '+target:'定速巡航');
   $('cruiseDown').disabled=!cruising||target<=1;
   $('cruiseUp').disabled=!cruising||target>=55;
   $('speed').classList.toggle('cruising',cruising);
-  set('speed',displaySpeed);set('gearInfo',gear);set('hint',sim.hint());
+  set('speed',displaySpeed);set('gearInfo',gear);set('hint',hint);
   $('handInfo').hidden=!hand;
   $('arrowL').classList.toggle('lit',indicator===-1);
   $('arrowR').classList.toggle('lit',indicator===1);
-  $('limit').parentElement.classList.toggle('fast',displaySpeed>sim.limit);
+  $('limit').parentElement.classList.toggle('fast',!exam&&displaySpeed>sim.limit);
   $('wheel').style.setProperty('--angle',(sim.wheel||0)+'deg');
   $('progressTrack').firstElementChild.style.transform='scaleX('+Math.min(1,s/sim.length)+')';
   $('notice').hidden=sim.t>=tipUntil;
@@ -345,6 +397,7 @@ function refresh(){
   const states={cruise:cruising,leftLight:indicator===-1,rightLight:indicator===1,look:!!look,gear:gear==='D',hand};
   for(const btn of controls){
     const act=btn.dataset.act;
+    btn.classList.toggle('coachNext',act===action);
     if(act==='gas'||act==='brake'){
       const active=sim.input[act];
       btn.classList.toggle('push',active);
@@ -377,6 +430,7 @@ function paint(now){
 }
 window.addEventListener('resize',()=>{redraw=true;});
 readPref();
+initTraining();
 selectRoute(Object.hasOwn(routeNames,location.hash.slice(1))?location.hash.slice(1):'6A');
 try{
   world=createDriveWorld($('world'));
