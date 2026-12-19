@@ -7,7 +7,7 @@
   <title>科目三模拟考试 · C2 自动挡 · 济南城东</title>
   <meta name="description" content="济南城东备考练习，C2 自动挡六号线 A、B 段模拟和通用路线。3D 道路驾驶、夜间灯光模拟、语音口令和逐项复盘。">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="drive/style.css?v=modes1">
+  <link rel="stylesheet" href="drive/style.css?v=records1">
 </head>
 <body data-mode="home">
 <svg xmlns="http://www.w3.org/2000/svg" class="definitions" aria-hidden="true"><defs>
@@ -30,6 +30,8 @@
   <symbol id="switch" viewBox="0 0 32 32"><path d="M15 5 3 16l12 11v-6h14V11H15Z"/></symbol>
   <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   <symbol id="ok" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11"/></symbol>
+  <symbol id="historyIcon" viewBox="0 0 24 24"><path d="M3 5v5h5M3.5 10A9 9 0 1 1 4 16M12 7v5l3 2"/></symbol>
+  <symbol id="targetIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
   <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 6 4 2 4.5V19c4-.5 7-.5 10 1.5 3-2 6-2 10-1.5V4.5C18 4 15 4 12 6v14.5"/></symbol>
   <symbol id="flag" viewBox="0 0 32 32"><path d="M6 29V4c8-4 12 5 20 1v14c-8 4-12-5-20-1"/></symbol>
 </defs></svg>
@@ -109,7 +111,13 @@
       <button id="openAtlas"><svg><use href="#route"/></svg>路线图与视频</button>
     </div>
     <section id="shortcuts">
-      <div class="row"><h2>分项练习</h2><span>选择要练习的项目</span></div>
+      <div class="row"><h2>分项练习</h2><span>选择要练习的项目</span>
+        <div class="studyLinks">
+          <button id="historyBtn"><svg aria-hidden="true"><use href="#historyIcon"/></svg>考试记录</button>
+          <button id="mistakesBtn"><svg aria-hidden="true"><use href="#targetIcon"/></svg>错题专项<b id="mistakeCount" hidden></b></button>
+        </div>
+      </div>
+      <p id="storageWarning" role="status" hidden>浏览器存储不可用或空间不足，新记录暂存于当前页面，刷新后可能丢失。</p>
       <div class="options">
         <button data-start="prep"><svg><use href="#car"/></svg>上车准备</button>
         <button data-start="lights"><svg><use href="#lamp"/></svg>夜间灯光</button>
@@ -163,6 +171,8 @@
       <p>模拟考试保留项目口令、车速和限速牌，需自行观察、计时和判断车距。成绩和错题在结束时公布。巡航默认关闭，可在首页勾选「允许巡航」。</p>
       <h3>全程模拟</h3>
       <p>先检查车辆并系好安全带，再完成开灯、5 个随机灯光场景和关灯。点击「继续道路考试」进入驾驶。单练道路会跳过准备及灯光。</p>
+      <h3>考试记录和错题专项</h3>
+      <p>整场结束后，成绩和扣分原因会自动保存在本浏览器。中途退出不计成绩。在「错题专项」选择一项，即可重练原路线的对应路段或单道灯光题。最近一次没有出错的项目移入「已练对」，仍可反复练习。</p>
       <h3>起步和停车</h3>
       <p>踩刹车后可挂 D 挡、松手刹。停车区内停稳后，先拉手刹，再挂 P 挡。为方便手机单手操作，刹停后会保持制动，踩油门解除。换挡用 G，手刹用 H。</p>
       <h3>行驶和观察</h3>
@@ -178,6 +188,24 @@
       <h3>练习评分</h3>
       <p>从 100 分开始，灯光错误、漏观察、打灯不足、未减速等会扣分，危险操作触发模拟制动。90 分及以上为本页练习达标。分项练习只评所选区间。</p>
       <p>路程、提示和扣分为本页模拟设定，仅用于熟悉操作流程。六号线 A、B 段参考公开实车视频，路名、点位和指令时机有估算。教学和日常练习中点击左上角路名可暂停并查看路线图。通用路线为虚拟街道。</p>
+    </section>
+    <section id="historyPanel" hidden>
+      <div class="recordTools"><span id="historyCount"></span><button id="toMistakes">错题专项 <svg><use href="#forward"/></svg></button></div>
+      <div class="recordTabs" id="historyFilters" role="group" aria-label="筛选考试记录">
+        <button data-filter="all">全部</button><button data-filter="full">全程</button><button data-filter="road">道路</button><button data-filter="lights">灯光</button><button data-filter="drill">专项</button>
+      </div>
+      <div id="historyList"></div>
+      <button id="moreRecords" hidden>查看更多记录</button>
+      <p class="storageNote" id="historyNote"></p>
+    </section>
+    <section id="detailPanel" hidden></section>
+    <section id="mistakesPanel" hidden>
+      <div class="recordTools"><span>按出错次数排序</span><button id="toHistory">考试记录 <svg><use href="#forward"/></svg></button></div>
+      <div class="recordTabs" role="group" aria-label="错题状态">
+        <button id="pendingBtn">待练</button><button id="masteredBtn">已练对</button>
+      </div>
+      <div id="mistakeList"></div>
+      <p class="storageNote" id="drillNote"></p>
     </section>
     <section id="routePanel" hidden></section>
     <section id="pausePanel" hidden><p>当前项目、车速和操作已暂停。</p></section>
@@ -203,7 +231,9 @@
 <script src="drive/atlas.js?v=cd1"></script>
 <script src="drive/world.js?v=flow1"></script>
 <script src="drive/flow.js?v=flow1"></script>
-<script src="drive/sim.js?v=modes1"></script>
-<script src="drive/main.js?v=modes1"></script>
+<script src="drive/sim.js?v=records1"></script>
+<script src="drive/history.js?v=records1"></script>
+<script src="drive/records.js?v=records1"></script>
+<script src="drive/main.js?v=records1"></script>
 </body>
 </html>

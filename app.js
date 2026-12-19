@@ -6,6 +6,14 @@ const requestedMode = window.frameElement?.dataset?.training ?? document.documen
 const training = Object.hasOwn(trainingNames, requestedMode) ? requestedMode : 'practice';
 const strict = training === 'exam';
 const deferReview = strict && embeddedFull;
+const standalone = window.parent === window;
+const requestedFocus = window.frameElement?.dataset?.focus ?? document.documentElement.dataset.focus;
+const focusScene = !embeddedFull && /^(?:[0-9]|1[0-4])$/.test(requestedFocus) ? Number(requestedFocus) : null;
+const focused = focusScene !== null;
+// Local file and srcdoc sessions can have opaque origins.
+const parentOrigin = window.location?.origin;
+const send = data => window.parent.postMessage({source:'c2-lights',...data},
+  parentOrigin && parentOrigin !== 'null' ? parentOrigin : '*');
 const scenes = [
   ['请开启前照灯', 'low'],
   ['夜间通过急弯', 'flash'],
@@ -65,6 +73,7 @@ function setPhase(value) {
   byId('welcome').hidden = phase !== 'home';
   byId('result').hidden = phase !== 'end';
   byId('exam').hidden = !active;
+  byId('lightHistory').hidden = active || !standalone;
   byId('showBank').hidden = byId('showHelp').hidden = active || strict;
   byId('pauseExam').hidden = !active;
   byId('timer').hidden = phase !== 'answer';
@@ -323,7 +332,8 @@ function readCommand(resuming = false) {
   const intro = index === -1;
   const id = intro ? 15 : sequence[index];
   setPhase(intro ? 'intro' : 'read');
-  byId('progress').textContent = intro ? '考前提示' : index === 0 ? '准备 · 开启灯光' : index === 6 ? '收尾 · 关闭灯光' : '场景 ' + index + ' / 5';
+  byId('progress').textContent = focused ? '错题专项 · 1 / 1' : intro ? '考前提示'
+    : index === 0 ? '准备 · 开启灯光' : index === 6 ? '收尾 · 关闭灯光' : '场景 ' + index + ' / 5';
   showPrompt(id);
   const next = () => {
     if (intro) { index = 0; readCommand(); }
@@ -349,7 +359,7 @@ function readCommand(resuming = false) {
       playOnce(source, buffer.duration, run, next);
     } catch { stopAudio(); fallback(); }
   });
-  if (index < 6) clip(sequence[index + 1]);
+  if (index + 1 < sequence.length) clip(sequence[index + 1]);
 }
 
 function beginAnswer() {
@@ -373,9 +383,10 @@ function finishCommand() {
   if (phase !== 'answer') return;
   const remaining = deadline - performance.now();
   if (remaining > 0) { expireAfter(Math.ceil(remaining), generation, finishCommand); return; }
-  const [text, answer] = scenes[sequence[index]];
+  const scene = sequence[index];
+  const [text, answer] = scenes[scene];
   const correct = matchesAnswer(answer);
-  reports.push({text, answer, actual:describeState(), correct});
+  reports.push({scene, text, answer, expected:expected[answer], actual:describeState(), correct});
   if (++index < sequence.length) readCommand();
   else finishExam();
 }
@@ -384,32 +395,50 @@ function startExam() {
   if (panel.open) panel.close();
   unlockAudio();
   resetLights();
-  sequence = drawExam();
+  sequence = focused ? [focusScene] : drawExam();
+  // A single scene has no preceding command. Require a fresh operation on every retry.
+  if (focused && focusScene !== 0) {
+    lamp = scenes[focusScene][1] === 'low' ? 'high' : 'low';
+    if (focusScene === 14) { lamp = 'park'; hazard = true; }
+  }
   reports = [];
-  index = voice ? -1 : 0;
+  index = voice && !focused ? -1 : 0;
   readCommand();
 }
 
+function recordLights() {
+  if (!standalone) {
+    send({action:'finished', reports, focus:focusScene});
+    return;
+  }
+  let saved = false;
+  try { saved = window.ExamHistory?.recordLights({training, reports, focus:focusScene}); } catch {}
+  byId('saveWarning').hidden = !!saved;
+}
+
 function finishExam() {
+  if (phase === 'end') return;
   cancelStep();
   setPhase('end');
+  if (!embeddedFull) recordLights();
   if (deferReview) {
     byId('conclusion').textContent = '灯光考试已完成';
     byId('summary').textContent = '道路考试结束后统一查看成绩和复盘';
     return;
   }
-  const correct = reports.slice(1, 6).filter(row => row.correct).length;
   const passed = reports.every(row => row.correct);
-  const message = '场景答对 ' + correct + ' / 5　·　开灯' + (reports[0].correct ? '正确' : '错误') + '　·　关灯' + (reports[6].correct ? '正确' : '错误');
-  const verdict = (embeddedFull ? '灯光考试' : '模拟考试') + (passed ? '通过' : '未通过');
+  const message = focused ? '专项答对 ' + Number(passed) + ' / 1'
+    : '场景答对 ' + reports.slice(1, 6).filter(row => row.correct).length + ' / 5　·　开灯' + (reports[0].correct ? '正确' : '错误') + '　·　关灯' + (reports[6].correct ? '正确' : '错误');
+  const verdict = focused ? (passed ? '本题正确' : '本题错误')
+    : (embeddedFull ? '灯光考试' : '模拟考试') + (passed ? '通过' : '未通过');
   byId('conclusion').textContent = verdict;
   byId('summary').textContent = message;
   byId('report').textContent = message;
-  byId('answers').innerHTML = reports.map(({text,answer,actual,correct}, i) =>
+  byId('answers').innerHTML = reports.map(({text,expected,actual,correct}, i) =>
     '<li class="' + (correct ? 'right' : 'wrong') + '"><span class="mark"><svg class="i"><use href="#' +
     (correct ? 'check' : 'close') + '"/></svg></span><div><span class="sr">' + (correct ? '正确' : '错误') + '</span>' +
-    (i === 0 ? '准备' : i === 6 ? '收尾' : '场景 ' + i) + ' · ' + text +
-    '<small>' + (correct ? expected[answer] : '<em>实际操作　' + actual + '</em><br>参考答案　' + expected[answer]) + '</small></div></li>'
+    (focused ? '专项' : i === 0 ? '准备' : i === 6 ? '收尾' : '场景 ' + i) + ' · ' + text +
+    '<small>' + (correct ? expected : '<em>实际操作　' + actual + '</em><br>参考答案　' + expected) + '</small></div></li>'
   ).join('');
   openPanel('review', verdict);
 }
@@ -487,6 +516,16 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 byId('lightTraining').textContent = '科目三 · ' + trainingNames[training];
 byId('lightFoot').hidden = strict;
 byId('showReview').hidden = deferReview;
+byId('reviewHistory').hidden = !standalone;
+if (focused) {
+  document.title = '灯光错题专项练习 · 科目三';
+  byId('lightTitle').textContent = '灯光错题专项';
+  byId('lightIntro').textContent = '只练当前错题，提示音结束后 5 秒内完成操作';
+  byId('lightRules').textContent = '每轮练习一条指令，结束后可查看复盘并重练同一题。';
+  byId('start').lastChild.textContent = '开始专项练习';
+  byId('retry').lastChild.textContent = byId('retryNow').textContent = '再练此题';
+  byId('goHome').textContent = '返回错题';
+}
 if (!strict) byId('scenes').innerHTML = scenes.slice(1, 14).map(([text, answer], i) =>
   '<li><span class="no">' + String(i + 1).padStart(2, '0') + '</span><span>' + text + '</span><strong class="' + answer + '">' + expected[answer] + '</strong></li>'
 ).join('');
@@ -497,9 +536,7 @@ byId('lightFallback').hidden = true;
 byId('start').hidden = false;
 
 // The standalone light simulator also runs inside the C2 training page.
-if (window.parent !== window) {
-  const full = embeddedFull;
-  const send = data => window.parent.postMessage({source:'c2-lights',...data}, '*');
+if (!standalone) {
   const back=document.createElement('button');
   back.className='tool';
   back.textContent='‹ 返回';
@@ -510,10 +547,10 @@ if (window.parent !== window) {
   document.querySelector('.brand').replaceChildren(back);
   document.querySelector('.brand').append('夜间灯光');
   byId('quit').onclick=()=>send({action:'exit'});
-  if(full){
+  if(embeddedFull){
     function proceed(){
       if(phase!=='end')return;
-      send({action:'continue', reports:reports.map(row=>({...row,expected:expected[row.answer]}))});
+      send({action:'continue', reports});
     }
     if(!deferReview){
       byId('goHome').textContent='重考灯光';

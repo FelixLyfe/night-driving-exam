@@ -6,7 +6,7 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 
 // Run the real light controls, timer and full-exam report without audio or a browser.
-function session(training, full=true, srcdoc=false) {
+function session(training, full=true, srcdoc=false, {focus, standalone=false}={}) {
   const messages = [];
   const noop = () => {};
   const node = () => ({
@@ -17,19 +17,22 @@ function session(training, full=true, srcdoc=false) {
   const buttons = ['low','high','flash','park','hazard','off'].map(action=>({...node(),dataset:{action}}));
   const elements = {keys:{querySelectorAll:()=>buttons}, lightCoach:{...node(),hidden:true}};
   let now = 0;
-  const frameElement = srcdoc ? null : {name:full?'c2-full':'c2-light', dataset:{training}};
+  const frameElement = srcdoc || standalone ? null : {name:full?'c2-full':'c2-light', dataset:{training, focus}};
   const documentElement = node();
-  if (srcdoc) documentElement.dataset = {training, full:String(full)};
+  if (srcdoc) documentElement.dataset = {training, full:String(full), focus};
+  const window = {frameElement};
+  window.parent = standalone ? window : {postMessage:data=>messages.push(data)};
   const context = vm.createContext({
-    window:{frameElement, parent:{postMessage:data=>messages.push(data)}},
+    window,
     document:{documentElement, getElementById:id=>elements[id]??=node(),
       querySelector:node, createElement:node, addEventListener:noop},
     matchMedia:node, performance:{now:()=>now},
     setTimeout:noop, clearTimeout:noop, requestAnimationFrame:noop, cancelAnimationFrame:noop
   });
   vm.runInContext(readFileSync(join(__dirname, '../app.js'), 'utf8'), context);
-  assert.equal(messages[0].action, 'ready');
-  vm.runInContext('sequence=[0,12,13,7,1,2,14]; index=0; readCommand()', context);
+  if (!standalone) assert.equal(messages[0].action, 'ready');
+  if (focus !== undefined) context.startExam();
+  else vm.runInContext('sequence=[0,12,13,7,1,2,14]; index=0; readCommand()', context);
   function answer(steps) {
     if (elements.timer.hidden) context.beginAnswer();
     for (const step of steps) context.operate(step);
@@ -150,7 +153,76 @@ test('单独模拟灯光在最后一题结束后给出复盘', () => {
   assert.equal(elements.showReview.hidden, false);
   assert.match(elements.conclusion.textContent, /未通过/);
   assert.match(elements.answers.innerHTML, /参考答案/);
-  assert.equal(messages.length, 1);
+  assert.equal(messages.length, 2);
+  assert.equal(messages[1].action, 'finished');
+  assert.equal(messages[1].focus, null);
+  assert.deepEqual(Array.from(messages[1].reports, row=>row.scene), [0,12,13,7,1,2,14]);
+  assert.equal(messages[1].reports[2].expected, '示廓灯 + 双闪灯');
+  elements.showReview.onclick();
+  assert.equal(messages.length, 2);
+});
+
+test('所有灯光错题专项仅出原题，重练重置灯态且每轮只上报一次', () => {
+  for (let scene=0; scene<=14; scene++) {
+    const {context, elements, messages, answer} = session('practice',false,scene%2===0,{focus:String(scene)});
+    assert.match(elements.progress.textContent,/专项.*1 \/ 1/);
+    assert.equal(elements.goHome.textContent,'返回错题');
+    answer([]);
+    assert.equal(messages.length,2);
+    const first = messages[1];
+    assert.equal(first.focus,scene);
+    assert.equal(first.reports.length,1);
+    assert.equal(first.reports[0].scene,scene);
+    assert.equal(first.reports[0].correct,false);
+    assert.match(elements.report.textContent,/0 \/ 1/);
+    assert.doesNotMatch(elements.answers.innerHTML,/准备 · |场景 1 · /);
+    elements.retryNow.onclick();
+    const expected = first.reports[0].answer;
+    answer(expected === 'park' ? ['hazard','park'] : [expected]);
+    context.finishCommand();
+    assert.equal(messages.length,3);
+    assert.equal(messages[2].reports[0].scene,scene);
+    assert.equal(messages[2].reports[0].correct,true);
+    assert.match(elements.report.textContent,/1 \/ 1/);
+    elements.retry.onclick();
+    answer([]);
+    assert.equal(messages[3].reports[0].correct,false);
+    elements.goHome.onclick();
+    assert.equal(messages[4].action,'exit');
+  }
+});
+
+test('全程考试忽略专项参数并仅在继续驾驶时转交七条记录', () => {
+  const {context, elements, messages, answer} = session('exam',true,false,{focus:'0'});
+  vm.runInContext('index=0; readCommand()',context);
+  for(let i=0;i<7;i++)answer([]);
+  assert.equal(messages.length,1);
+  assert.equal(elements.showReview.hidden,true);
+  elements.retry.onclick();
+  assert.equal(messages[1].action,'continue');
+  assert.equal(messages[1].reports.length,7);
+  assert.equal(new Set(messages[1].reports.map(row=>row.scene)).size,7);
+});
+
+test('独立灯光页保存每轮完整结果，存储不可用时提示且不丢复盘', () => {
+  for(const saved of [true,false]){
+    const {context,elements,answer}=session('practice',false,false,{standalone:true});
+    const records=[];
+    context.window.ExamHistory={recordLights:data=>{records.push(data);return saved;}};
+    for(let i=0;i<6;i++)answer([]);
+    assert.equal(records.length,0);
+    assert.ok(elements.lightHistory.hidden);
+    answer([]);
+    context.finishCommand();
+    assert.equal(records.length,1);
+    assert.equal(records[0].training,'practice');
+    assert.equal(records[0].focus,null);
+    assert.equal(records[0].reports.length,7);
+    assert.equal(elements.saveWarning.hidden,saved);
+    assert.equal(elements.lightHistory.hidden,false);
+    assert.equal(elements.reviewHistory.hidden,false);
+    assert.match(elements.answers.innerHTML,/参考答案/);
+  }
 });
 
 test('离线内嵌页面也能读取全程考试模式，考前禁用试灯和提示入口', () => {

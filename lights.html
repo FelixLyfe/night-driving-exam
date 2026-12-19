@@ -7,8 +7,9 @@
   <meta name="description" content="科目三夜间灯光模拟考试。13 个场景中随机抽取 5 个，中文语音播报，提示音后 5 秒操作，考后逐题复盘。">
   <title>夜间灯光模拟考试 · 科目三</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=modes1">
-  <script defer src="app.js?v=modes1"></script>
+  <link rel="stylesheet" href="style.css?v=records1">
+  <script defer src="drive/history.js?v=records1"></script>
+  <script defer src="app.js?v=records1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -86,8 +87,8 @@
         <div class="shade"></div>
         <div class="hero" id="welcome">
           <div class="eyebrow" id="lightTraining">科目三</div>
-          <h1>夜间灯光模拟考试</h1>
-          <p>随机抽取 <b>5</b> 个场景，提示音结束后 <b>5</b> 秒内完成操作</p>
+          <h1 id="lightTitle">夜间灯光模拟考试</h1>
+          <p id="lightIntro">随机抽取 <b>5</b> 个场景，提示音结束后 <b>5</b> 秒内完成操作</p>
           <div class="actions" id="lightFallback">
             <a class="secondary" href="./">返回首页</a>
             <a class="primary" href="lights.html">重新加载</a>
@@ -137,6 +138,7 @@
       <svg class="i"><use href="#keyboard"/></svg>
       <span id="tip">考前可自由试灯，点击按钮或按数字键 1 – 6 操作</span>
     </p>
+    <a class="historyLink" href="./#history" id="lightHistory" hidden>考试记录与错题专项</a>
     <noscript>请在浏览器中启用 JavaScript 后使用模拟考试。</noscript>
   </main>
 
@@ -147,7 +149,7 @@
     </div>
     <div class="content">
       <section id="bank" hidden>
-        <p class="note">每轮从以下 13 个场景中随机抽取 5 个。开场先开启前照灯，结束时关闭所有灯光。</p>
+        <p class="note">常规模拟每轮从以下 13 个场景中随机抽取 5 个。开场先开启前照灯，结束时关闭所有灯光。</p>
         <ol id="scenes"></ol>
         <p class="disclaimer">本题库仅供模拟练习，实际考试请以当地考场要求为准。</p>
       </section>
@@ -161,7 +163,7 @@
         <h3>临时停车与关灯</h3>
         <p>停车要同时开启示廓灯和双闪灯。双闪灯独立开关，恢复行驶时记得再次点击关闭。「关闭灯光」可一次关掉所有灯。</p>
         <h3>考试结果</h3>
-        <p>准备、收尾与 5 个随机场景分别记录，全部正确即通过本次模拟。题库仅供练习，以当地考场要求为准。</p>
+        <p id="lightRules">准备、收尾与 5 个随机场景分别记录，全部正确即通过本次模拟。题库仅供练习，以当地考场要求为准。</p>
       </section>
       <section id="paused" hidden>
         <p class="note">已保留灯光、操作记录和剩余时间。继续时会重复当前指令，提示音后恢复计时。</p>
@@ -169,8 +171,10 @@
       </section>
       <section id="review" hidden>
         <p id="report" class="note"></p>
+        <p id="saveWarning" role="status" hidden>本次成绩未能保存到浏览器，请先查看本轮复盘。</p>
         <ol id="answers"></ol>
         <div class="actions"><button class="secondary" id="goHome">返回首页</button><button class="primary" id="retryNow">再考一次</button></div>
+        <a class="historyLink" href="./#history" id="reviewHistory" hidden>查看考试记录与错题专项</a>
       </section>
     </div>
   </dialog>

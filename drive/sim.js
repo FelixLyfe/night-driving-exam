@@ -30,19 +30,32 @@
   const tapTime=.24, fullBrake=.72, fullGas=1.25;
   const ramp=(value,from,to)=>curve(clamp((value-from)/(to-from),0,1));
   const wheelAngle=s=>s>=848&&s<872?-62:s>=1446&&s<1474?70:s>=2480&&s<2500?-110:0;
+  // Start a drill in the lane reached by the preceding manoeuvres.
+  function entryLane(steps,i,u,initial){
+    if(i===0)return initial;
+    for(let j=i-1;j>=0;j--){
+      const {type,dir,goal}=steps[j];
+      if(goal===u)return 5.4;
+      if(type==='lane'||type==='pass')return dir<0?1.8:5.4;
+    }
+    return 5.4;
+  }
   class DriveSession {
+    static stepsFor(route){return window.Chengdong?.tracks[route]?.steps||course;}
     constructor(part,events,route,flow=new TrafficFlow(),options={}) {
       this.training=['learn','exam'].includes(options.training)?options.training:'practice';
       this.cruiseAllowed=this.training!=='exam'||options.examCruise===true;
       const track=this.track=window.Chengdong?.tracks[route];
       this.route=route;
-      this.course=track?.steps||course;
+      this.course=DriveSession.stepsFor(route);
       this.stop=track?.stop??3000;
       this.length=track?.end??3100;
       this.flow=flow;
       this.u=track?.u??2480;
       this.back=track?.back??2500;
-      const [i,end]=(track?.ranges||ranges)[part];
+      const focus=Number.isInteger(options.focus)?this.course[options.focus]:null;
+      this.focus=focus?.i??null;
+      const [i,end]=focus?[focus.i,this.course[focus.i+1]?.start??this.length]:(track?.ranges||ranges)[part];
       this.events=events;
       this.end=end;
       this.s=this.course[i].start;
@@ -52,7 +65,7 @@
       this.gear=i===0?'P':'D';
       this.hand=i===0;
       this.held=false;
-      this.lane=track?(i===0?track.initial:part==='pass'||part==='cross'?1.8:5.4):i===0?6.02:i===3?1.8:5.4;
+      this.lane=entryLane(this.course,i,this.u,track?.initial??6.02);
       this.records=[];
       this.done=false;
       this.indicator=0;
@@ -63,6 +76,9 @@
       this.look=0;
       this.light='red';
       this.carS=track?track.pass+87:1725;
+      // A return-only drill begins after clearing the slow car and, on 6B,
+      // the junction. Keep the car on the same side of that junction as usual.
+      if(focus&&this.course[i-1]?.type==='pass')this.carS=Math.min(this.s-22,track?.passMax??1820);
       this.pedX=8.6;
       this.enter(i);
     }
@@ -106,7 +122,7 @@
       this.startTime=this.t;
       this.timeAtLight=null;
       this.cancelSignal();
-      this.record={name:this.step.name,issues:[],loss:0};
+      this.record={stepIndex:i,name:this.step.name,issues:[],loss:0};
       this.records.push(this.record);
       this.flow.enter(this);
       this.events.speak(this.step.clip);
@@ -433,8 +449,18 @@
         }else this.look=this.lookSide?-this.lookSide*2.78:sinLook(f);
       }
       this.wheel=(this.track?.wheel||wheelAngle)(s)-this.turn*165;
+      const passed=type==='pass'&&this.ready&&!this.move&&s>=this.carS+22&&s>=(this.step.returnAfter??0);
+      if(this.focus!==null){
+        if(type==='park')return this.checkEnd();
+        if(type==='pass'){
+          if(passed)this.finish();
+        }else if(type==='start'||type==='lane'){
+          if(this.ready&&!this.move)this.finish();
+        }else if(s>=(type==='turn'?until:goal))this.finish();
+        return;
+      }
       if(this.s>=this.end&&type!=='park'&&!this.move)return this.finish();
-      if(type==='pass'&&this.ready&&!this.move&&s>=this.carS+22&&s>=(this.step.returnAfter??0))this.enter(i+1);
+      if(passed)this.enter(i+1);
       else if(type!=='pass'&&i+1<this.course.length&&this.s>=this.course[i+1].start&&!this.move)this.enter(i+1);
       this.checkEnd();
     }

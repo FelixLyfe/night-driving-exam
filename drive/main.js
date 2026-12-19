@@ -59,6 +59,9 @@ const prepSteps=[
   [0,'调整座椅和后视镜','确认坐姿和视野合适，系好安全带。','系安全带']
 ];
 let mode='home',sim=null,world,part,full=false,prep=0,lightReport=[],orbit=0;
+let drill=null;
+const drillMode=()=>training==='learn'?'learn':'practice';
+const records=createHistoryView({showModal,startDrill,drillMode,canDrive:()=>!!world,routeNames,trainingNames,labels});
 let panelType='',paused=false,last=0,tipUntil=0,redraw=true;
 let context,source,request=0,voice=true;
 const buffers=new Map();
@@ -137,6 +140,24 @@ function change(value){
 }
 function home(){
   change('home');sim=null;lightReport=[];full=false;
+  if(drill){
+    selectRoute(drill.previousRoute);
+    selectTraining(drill.previousTraining);
+    drill=null;
+  }
+  records.refresh();
+}
+function leave(){
+  const reviewing=!!drill;
+  home();
+  if(reviewing)records.mistakes();
+}
+function startDrill(item,targetRoute){
+  if(mode!=='home')home();
+  drill={item,previousTraining:training,previousRoute:route};
+  selectTraining(drillMode());
+  if(targetRoute)selectRoute(targetRoute);
+  launch(item.scene!=null?'lights':'all');
 }
 function prepare(isFull){
   unlock();
@@ -164,14 +185,16 @@ function lights(){
   frame.hidden=true;
   frame.name=full?'c2-full':'c2-light';
   frame.dataset.training=training;
-  if(embeddedLights)frame.srcdoc=embeddedLights.replace('<html ', '<html data-training="'+training+'" data-full="'+full+'" ');
-  else frame.src='lights.html?v=modes1';
+  const scene=drill?.item.scene;
+  if(scene!=null)frame.dataset.focus=scene;
+  if(embeddedLights)frame.srcdoc=embeddedLights.replace('<html ', '<html data-training="'+training+'" data-full="'+full+'" data-focus="'+(scene??'')+'" ');
+  else frame.src='lights.html?v=records1';
   $('lightBox').append(frame);
   lightTimer=setTimeout(()=>{
     $('lightLoadText').textContent='灯光考试加载超时，请检查网络后重试。';
   },8000);
 }
-$('lightBack').onclick=home;
+$('lightBack').onclick=leave;
 $('lightRetry').onclick=lights;
 window.addEventListener('message',e=>{
   if(mode!=='lights'||e.source!==frame.contentWindow||e.data?.source!=='c2-lights')return;
@@ -182,8 +205,16 @@ window.addEventListener('message',e=>{
     return;
   }
   if(frame.hidden)return;
-  if(e.data.action==='exit')return home();
-  if(e.data.action!=='continue'||!full||!Array.isArray(e.data.reports)||e.data.reports.length!==7)return;
+  if(e.data.action==='exit')return leave();
+  if(!full&&e.data.action==='finished'){
+    const focus=drill?.item.scene??null;
+    if(e.data.focus!==focus||!ExamHistory.validReports(e.data.reports,focus))return;
+    const saved=ExamHistory.recordLights({training,reports:e.data.reports,focus});
+    const warning=frame.contentDocument?.getElementById('saveWarning');
+    if(warning)warning.hidden=saved;
+    return;
+  }
+  if(e.data.action!=='continue'||!full||!ExamHistory.validReports(e.data.reports))return;
   lightReport=e.data.reports;
   drive('all');
 });
@@ -192,7 +223,8 @@ function drive(key){
   change('drive');
   part=key;tipUntil=0;faultAt=null;
   set('notice','');
-  sim=new DriveSession(key,{speak,notice,finish:complete},route,undefined,{training,examCruise:$('examCruise').checked});
+  sim=new DriveSession(key,{speak,notice,finish:complete},route,undefined,{training,examCruise:$('examCruise').checked,focus:drill?.item.stepIndex});
+  if(drill)set('trainingBadge','错题专项');
   $('hint').hidden=$('score').hidden=$('taskArrow').hidden=training==='exam';
   $('examState').hidden=training!=='exam';
   set('examState',routeNames[route]+' · '+labels[part]);
@@ -228,30 +260,56 @@ function resume(){
 }
 function pause(){
   if(mode!=='drive'||paused||sim.done)return;
-  showModal('pausePanel','驾驶已暂停',[['退出模拟',home],['继续驾驶',resume]]);
+  showModal('pausePanel','驾驶已暂停',[[drill?'返回错题':'退出模拟',leave],['继续驾驶',resume]]);
 }
 function complete(test){
+  const entry=ExamHistory.roadEntry(test,{part,full,lightReport,focus:test.focus});
+  const saved=ExamHistory.save(entry);
   const pass=test.score>=90;
   const box=$('results');
   box.replaceChildren();
   const summary=document.createElement('strong');
   summary.className='total';summary.textContent=test.score+' / 100';
   const desc=document.createElement('p');
-  desc.textContent=trainingNames[training]+' · '+routeNames[route]+' · '+(full?'全程模拟':labels[part])+' · '+test.records.length+' 项，'+test.records.filter(row=>row.loss>0).length+' 项扣分。练习评分仅供参考。';
-  box.append(summary,desc);
+  desc.textContent=trainingNames[training]+' · '+routeNames[route]+' · '+(drill?'错题专项':full?'全程模拟':labels[part])+' · '+test.records.length+' 项，'+test.records.filter(row=>row.loss>0).length+' 项扣分。练习评分仅供参考。';
+  const status=document.createElement('p');
+  status.className=saved?'saved':'lost';
+  status.textContent=saved?'成绩已保存到本机。':$('storageWarning').textContent;
+  const link=document.createElement('button');
+  link.className='viewHistory';
+  link.textContent='查看考试记录';
+  link.onclick=()=>{home();records.history();};
+  status.append(link);
+  box.append(summary,desc,status);
   for(const item of test.records){
     const row=document.createElement('div');
     row.className='report'+(item.loss?' bad':'');
     const text=document.createElement('div'),b=document.createElement('b'),mark=document.createElement('strong');
-    b.textContent=item.name;text.append(b);
+    b.textContent=item.name;
+    if(item.loss&&item.stepIndex!=null&&!drill){
+      b.textContent+=' · '+(test.course[item.stepIndex].start/1000).toFixed(2)+' km';
+    }
+    text.append(b);
     if(item.issues.length){
-      const reasons=document.createElement('span');reasons.textContent=item.issues.join(' · ');text.append(reasons);
+      if(item.stepIndex!=null){
+        const reasons=document.createElement('span');
+        reasons.textContent=item.issues.join(' · ');
+        text.append(reasons);
+        if(!drill)text.append(records.drillButton(item,route));
+      }else{
+        for(const lamp of entry.items.filter(row=>row.scene!=null&&row.loss)){
+          const reason=document.createElement('span');
+          reason.textContent=lamp.name+'，'+lamp.issues[0];
+          text.append(reason,records.drillButton(lamp,null));
+        }
+      }
     }
     mark.textContent=item.loss?'−'+item.loss+' 分':'完成';
     row.append(text,mark);box.append(row);
   }
   const again=full?()=>prepare(true):()=>launch(part);
-  showModal('results',pass?'模拟练习达标':'本轮还需练习',[['返回首页',home],['再练一次',again]],false);
+  const title=drill?(test.score===100?'本项已练对':'本项仍有扣分'):pass?'模拟练习达标':'本轮还需练习';
+  showModal('results',title,[[drill?'返回错题':'返回首页',leave],['再练一次',again]],false);
   speak(15);
 }
 $('prepNext').onclick=()=>{
@@ -267,7 +325,17 @@ for(const btn of document.querySelectorAll('[data-route]'))btn.onclick=()=>{
   selectRoute(btn.dataset.route);
   try{history.replaceState(null,'','#'+route);}catch{}
 };
-window.addEventListener('hashchange',()=>{if(mode==='home')selectRoute(location.hash.slice(1)||'6A');});
+function readHash(){
+  if(mode!=='home')return;
+  if(location.hash==='#history'){
+    records.history();
+    try{history.replaceState(null,'','#'+route);}catch{}
+  }else selectRoute(location.hash.slice(1)||'6A');
+}
+window.addEventListener('hashchange',readHash);
+window.addEventListener('storage',e=>{
+  if(mode==='home'&&(!e.key||e.key===ExamHistory.key))records.refresh();
+});
 $('openAtlas').onclick=$('locationBtn').onclick=showRoute;
 $('begin').onclick=()=>prepare(true);
 $('roadOnly').onclick=()=>launch('all');
@@ -432,6 +500,8 @@ window.addEventListener('resize',()=>{redraw=true;});
 readPref();
 initTraining();
 selectRoute(Object.hasOwn(routeNames,location.hash.slice(1))?location.hash.slice(1):'6A');
+records.refresh();
+if(location.hash==='#history')readHash();
 try{
   world=createDriveWorld($('world'));
   world.render({route,s:0,lane:Chengdong.tracks[route]?.initial??5.4,t:0,view:'home'});

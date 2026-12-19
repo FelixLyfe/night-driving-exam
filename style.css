@@ -140,6 +140,8 @@ h1,.hero h2{font-size:clamp(36px,4.3vw,50px);font-weight:650;letter-spacing:.063
 .keys button:active:not(:disabled){transform:translateY(3px);box-shadow:inset 0 2px 4px #111a2e}
 .foot{min-height:30px;justify-content:center;gap:9px;font-size:14px;color:#93a2bb;margin:23px auto 0;letter-spacing:.015em}
 .foot .i{width:19px;height:19px;stroke-width:1.6}
+.historyLink{display:block;width:fit-content;margin:8px auto 0;padding:9px 4px;color:var(--mint);font-size:14px;text-underline-offset:4px}
+#saveWarning{color:#ffca8a}
 #exam{padding-inline:24px}
 .progress{letter-spacing:.09em;gap:6px;font-variant-numeric:tabular-nums}
 #prompt{font-size:clamp(27px,3.1vw,39px);text-shadow:0 2px 14px #030c25,0 2px 3px #08122799;text-wrap:wrap;letter-spacing:.035em;margin-top:24px;line-height:1.5}
