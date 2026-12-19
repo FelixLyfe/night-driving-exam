@@ -74,31 +74,41 @@ body[data-mode=drive] #view{height:clamp(373px,calc(100svh - 328px),700px)}
 #limit{background:white;border:4px solid #ed4444;border-radius:50%;color:#171e26;display:grid;place-items:center;width:44px;height:44px;font:700 22px/1 Arial,sans-serif}
 .meta.fast div span{color:#ff9898}
 #observeTag{z-index:2;top:26%;left:50%;transform:translateX(-50%);font-weight:550;color:#ffe4b9;background:#38241de8;white-space:nowrap;max-width:96%;text-align:center;font-size:15px;line-height:1.5;padding:10px 16px}
-#observeTag{top:auto;bottom:20px;color:var(--mint);background:#06182bd9}
-#observeTag.traffic{bottom:clamp(120px,27%,185px);display:flex;align-items:center;gap:8px;border-radius:12px;background:#081c2cef;color:#96f4de;padding:8px 14px;font-size:14px}
+#observeTag{top:auto;bottom:clamp(120px,27%,185px);color:var(--mint);background:#06182bd9}
+#observeTag.traffic{display:flex;align-items:center;gap:8px;border-radius:12px;background:#081c2cef;color:#96f4de;padding:8px 14px;font-size:14px}
 #observeTag.traffic::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 9px currentColor}
 #observeTag.traffic.closeCar{color:#ffcb81;background:#352414f2}
-@media(max-width:760px){#observeTag.traffic{bottom:109px;font-size:12px;padding:6px 10px}}
-@media(max-height:680px){#observeTag.traffic{bottom:88px}}
-@media(max-height:535px) and (orientation:landscape){#observeTag.traffic{bottom:8px;left:12px;transform:none;font-size:12px}}
-#observeTag.traffic.looking{bottom:16px}
-#cockpit{position:absolute;bottom:0;left:0;width:100%;height:clamp(104px,23%,176px);isolation:isolate}
-#cockpit:before,#cockpit:after{content:"";position:absolute;width:24%;height:160%;top:-106%;background:linear-gradient(115deg,#0d1521,#273545 68%,#536479 71%,#1c2834 72%);clip-path:polygon(0 0,36% 100%,0 100%);opacity:.88}
+@media(max-width:760px){#observeTag{bottom:109px;font-size:12px;padding:6px 10px}}
+@media(max-height:680px){#observeTag{bottom:88px}}
+@media(max-height:535px) and (orientation:landscape){#observeTag{bottom:8px;left:12px;transform:none;font-size:12px}}
+#observeTag.traffic.looking,#observeTag:has(~ #cockpit[hidden]){bottom:16px}
+/* Share one coordinate frame for the binnacle and rim at every aspect ratio.
+   Only the stitching and centre band rotate. Reflections stay in the sun. */
+#cockpit{position:absolute;bottom:0;left:0;width:100%;height:clamp(120px,27%,185px);isolation:isolate}
+#cockpit:before,#cockpit:after{content:"";position:absolute;width:24%;height:160%;top:-106%;background:linear-gradient(105deg,#10151c 10%,#303741 23%,#48505a 28%,#131b25 30%,#080c13 34%);clip-path:polygon(0 0,33% 100%,0 100%);opacity:.94}
 #cockpit:before{left:0}
 #cockpit:after{right:0;transform:scaleX(-1)}
-.rim{position:absolute;inset:14% -10% -65%;border-radius:50% 50% 0 0 /30% 30% 0 0;background:linear-gradient(#607083 0,#353e4c 6%,#171f29 17%,#283141 28%,#101723 30%,#2e3949 32%,#121a26 46%,#080c14);box-shadow:0 -2px 4px #0e1724}
-.grille{position:absolute;left:2%;width:96%;height:17%;border-radius:12px;top:68%;background:repeating-linear-gradient(#28303d 0 2px,#0a0f19 3px 6px);box-shadow:inset 0 0 5px black,0 2px 2px #70778377}
-.cluster{position:absolute;left:50%;transform:translateX(-50%);height:112%;width:clamp(310px,54%,600px);background:radial-gradient(ellipse at 50% 140%,#284655,#101c2b 54%,#050b14 88%);border:5px solid #293342;border-top-color:#566578;border-radius:47% 47% 0 0 / 64% 64% 0 0;box-shadow:0 -2px 10px #0a0c16;top:6%;text-align:center;display:flex;justify-content:center;gap:clamp(28px,4vw,56px);padding-top:14px}
-.cluster:before{content:"";position:absolute;inset:5% 2%;border-radius:inherit;border-top:2px solid #638db455}
-.dial{line-height:1}
-.dial b{display:block;font-size:clamp(30px,4.2vh,51px);font-weight:550;font-family:Arial,sans-serif}
-.dial small{position:relative;z-index:1;color:#adc9df;font-size:11px}
-.signal{font-size:18px;color:#455268;line-height:30px}
-.signal.lit{color:var(--mint);text-shadow:0 0 10px var(--mint);animation:blink .9s step-end infinite}
+.rim{position:absolute;inset:14% -10% -65%;border-radius:50% 50% 0 0 /30% 30% 0 0;background:linear-gradient(95deg,#10151d88,transparent 32%,#10151d55 65%,#090c11aa),linear-gradient(#59616b,#404952 10%,#202732 23%,#0e141b 26%,#39404a 27%,#242b33 29%,#131a22 46%,#070a10);box-shadow:0 -2px 4px #0e1724,inset 0 2px 1px #89919b55}
+.rim:before{content:"";position:absolute;inset:5% 0 0;border-radius:inherit;border-top:1px dashed #c7d2dd66}
+.grille{position:absolute;left:2%;width:96%;height:19%;top:67%;border-radius:6px;transform:perspective(150px) rotateX(9deg);background:repeating-linear-gradient(90deg,transparent 0 26px,#0b1016 26px 28px,#272c34 28px 29px),repeating-linear-gradient(#3a414a,#171c21 2px,#05070b 3px 6px);box-shadow:0 -2px 2px #070b12,inset 0 0 6px black,0 2px 1px #70778399,0 5px 2px #0d1116}
+.cluster{position:absolute;height:100%;aspect-ratio:3/1;max-width:100%;left:50%;transform:translateX(-50%);text-align:center}
+.cluster:before,.cluster:after{position:absolute;content:"";border-radius:49% 49% 0 0 / 70% 70% 0 0;z-index:-1}
+.cluster:before{inset:13% -23% -24%;background:linear-gradient(110deg,#617080,#161d26 19%,#090f18 50%,#1b222d 82%,#4e5864);border-top:3px solid #56606b;box-shadow:0 -4px 9px #03070cbb}
+.cluster:after{inset:21% -19% -24%;background:radial-gradient(ellipse at 50% 100%,#1f3244,#0c141e 53%,#050a10 82%);border:2px solid #343f4a;box-shadow:inset 0 4px 10px #03060b,inset 0 0 0 4px #111820,inset 0 0 0 5px #35404c}
+.dial,.signal,#gearInfo,#handInfo{position:absolute;transform:translate(-50%,-50%)}
+.dial{left:50%;top:61%;font:550 clamp(30px,4.2vh,43px)/1 Arial,sans-serif;font-variant-numeric:tabular-nums;color:#f6fbff;text-shadow:0 0 9px #8eb9d838}
+.dial b{display:block;font-weight:550}
+.dial small{display:block;margin-top:3px;color:#b9cee1;font-size:11px;letter-spacing:.04em}
+.signal{top:56%;width:6.4%;height:auto;fill:#303e4b;stroke:none}
+#arrowL{left:38.4%}
+#arrowR{left:61.6%}
+.signal.lit{fill:var(--mint);filter:drop-shadow(0 0 4px #57ebcaa6);animation:blink .9s step-end infinite}
 @keyframes blink{50%{opacity:.46}}
-#gearInfo,#handInfo{position:absolute;top:37%;left:23%;font-weight:650;font-size:20px;color:#84e9de}
-#handInfo{left:auto;right:22%;color:#ff8983}
-#wheel{position:absolute;width:clamp(264px,43%,465px);height:auto;top:59%;left:50%;transform:translateX(-50%) rotate(var(--angle,0deg));filter:drop-shadow(0 -4px 4px #06102299)}
+#gearInfo{top:72%;left:30%;height:23%;aspect-ratio:1;display:grid;place-items:center;font:600 clamp(16px,2.2vh,23px)/1 Arial,sans-serif;color:#9effe6;border:1px solid #7ad7c699;border-radius:5px;background:#163332;box-shadow:0 0 6px #4debc81f}
+#handInfo{top:72%;left:70%;height:23%;color:#ff8078;filter:drop-shadow(0 0 5px #ff665555)}
+#handInfo svg{height:100%;width:auto;display:block;stroke-width:2.2}
+#wheel{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 -2px 3px #04081099)}
+.wheelTrim{transform-origin:160px 160px;transform:rotate(var(--angle,0deg))}
 #progressTrack{position:absolute;inset:auto 0 0;height:4px;background:#23384f}
 #progressTrack i{display:block;height:100%;background:var(--mint);transform-origin:left}
 #desk{padding:0 24px 22px}
@@ -173,8 +183,6 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
   #cruise{width:88px;font-size:13px;gap:4px}#cruise svg{width:17px}
   #guide{gap:5px;font-size:14px;min-height:62px;padding-block:5px}#desk{padding:0 11px 15px}
   .task,.meta{gap:8px}.task strong{font-size:15px}.task div span,.meta small{font-size:12px;margin-top:2px}#taskArrow{font-size:25px}.meta{min-width:105px}.meta div span{font-size:14px}#limit{font-size:18px;width:36px;height:36px;border-width:3px}
-  #gearInfo,#handInfo{top:40%;font-size:18px}
-  .cluster{padding-top:9px}.dial b{font-size:29px}
   #modalActions button{font-size:14px}.modalTop{padding:13px 16px}.modalBody{padding:16px}
 }
 @media(max-width:460px){
@@ -198,7 +206,6 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
     body[data-mode=drive] #view{height:calc(100svh - 306px);min-height:210px}
     #cruise,.cruiseStep{height:40px}
   }
-  #cockpit{height:82px}.dial b{font-size:23px}#wheel{top:66%}
 }
 @media(max-height:535px) and (orientation:landscape){
   .wrap{width:calc(100% - 24px)}header,body[data-mode=drive] header{height:45px}.brand{font-size:16px}.brand svg{width:26px;height:26px}
@@ -208,20 +215,17 @@ dialog::backdrop{background:#050d1bc4;backdrop-filter:blur(7px)}
   .cruiseStep{width:36px;height:32px;border-radius:9px;font-size:21px}
   #guide{min-height:38px;font-size:12px;padding:0}#desk{padding:0 10px 10px}#driveFoot{display:none}
   .task,.meta{padding:6px 10px;top:10px}.task strong{font-size:14px}.task div span,.meta small{font-size:11px}.meta div span{font-size:14px}#taskArrow{font-size:24px}
-  #cockpit{height:69px}.cluster{padding-top:6px}.dial b{font-size:22px}#wheel{top:70%}#handInfo,#gearInfo{font-size:16px}
 
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 #mirror{position:absolute;left:50%;transform:translateX(-50%);border-radius:9px;border:4px solid #18202c;box-shadow:inset 0 0 10px #0b14255c,0 2px 6px #0004;overflow:hidden}
-#cockpit{height:clamp(120px,27%,185px)}
-#wheel{top:0;width:clamp(266px,33%,378px)}
-.cluster{top:16%;padding-top:24px;gap:32px}
-#gearInfo,#handInfo{top:45%;z-index:1;text-shadow:0 1px 4px #000}
-@media(min-width:761px){.dial b{font-size:clamp(30px,4.2vh,43px)}.cluster{padding-top:26px}}
-@media(max-width:760px){#cockpit{height:109px}.cluster{padding-top:15px;gap:27px}#gearInfo,#handInfo{top:44%;font-size:15px}}
-@media(max-height:680px){#cockpit{height:88px}.cluster{padding-top:14px}#wheel{width:228px}.dial small{font-size:10px}.dial b{font-size:24px}}
-@media(max-height:535px) and (orientation:landscape){#cockpit{height:64px}.cluster{padding-top:9px}#wheel{width:176px}.dial b{font-size:20px}.dial small{display:none}#gearInfo,#handInfo{top:33%}}
+@media(max-width:760px){#cockpit{height:109px}.dial{font-size:29px}#gearInfo{font-size:16px}}
+@media(max-height:680px){#cockpit{height:88px}.dial{font-size:24px}.dial small{font-size:10px}#gearInfo{font-size:14px}}
+@media(max-height:535px) and (orientation:landscape){
+  #cockpit{height:64px}.dial{font-size:20px}.dial small{margin-top:1px;font-size:9px}
+  #gearInfo{font-size:12px;border-radius:3px}#handInfo{left:71%;height:25%}
+}
 #cover p b{font-weight:500}
 #foot a{color:inherit;text-underline-offset:3px;white-space:nowrap}
 #routes,.segments{display:flex;align-items:center}

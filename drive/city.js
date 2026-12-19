@@ -76,21 +76,58 @@ window.makeStreets = function makeStreets(T) {
   poster(26,'','#247b80','#f5fbfb',true);
   poster(27,'文明出行','#ffffff','#30749b');
 
+  // The empty strip next to the posters fits two leafy sprays, a flowering
+  // one and two bark textures. Keep the white sample at (.8, .119) clear.
+  const TAU = Math.PI * 2;
+  const leaves = [0xfff8e9,0xe2f5e9,0xffedbd,0xeef7ff];
+  const flowers = 0xffeee5;
+  function vegetation() {
+    let seed=8452;
+    const random=()=>(seed=seed*16807%2147483647)/2147483647;
+    function oval(x,y,w,h,a,color) {
+      ctx.fillStyle=color;
+      ctx.beginPath();ctx.ellipse(x,y,w,h,a,0,TAU);ctx.fill();
+    }
+    const shades=['#193629','#234333','#335838','#456b40','#577e45','#709850','#91ad5b','#aac275','#c6d98a'];
+    ctx.clearRect(512,768,768,256);
+    for(let tile=0;tile<3;tile++) {
+      ctx.save();ctx.translate(512+256*tile,768);
+      ctx.beginPath();ctx.rect(4,4,248,248);ctx.clip();
+      for(let j=0;j<72;j++) {
+        const a=j*2.4,r=Math.sqrt((j+.5)/72)*(.84+random()*.24);
+        const x=128+95*r*Math.cos(a),y=128+91*r*Math.sin(a);
+        const size=14+random()*11,tone=Math.min(5,Math.floor(5.4-y/58+random()));
+        oval(x,y,size*.82,size*.72,a,shades[tone-1]);
+        for(let k=0;k<14;k++) {
+          const t=random()*TAU,s=Math.sqrt(random())*size;
+          const u=x+Math.cos(t)*s,v=y+Math.sin(t)*s;
+          const f=Math.max(0,tone+(v<y?1:-1));
+          oval(u,v,5,4,t,shades[f]);
+          for(let m=0;m<4;m++) {
+            const b=random()*TAU;
+            const color=tile===2&&random()<.36?(v<y?'#ffd3bf':'#ca8885'):shades[f+(random()>.62?2:1)];
+            oval(u+5*Math.cos(b),v+5*Math.sin(b),1+random(),1+random()*3,b,color);
+          }
+        }
+      }
+      ctx.restore();
+    }
+    for(const x of [1280,1408]) {
+      ctx.fillStyle=x===1280?'#695949':'#deddd1';
+      ctx.fillRect(x,768,128,256);
+      for(let j=0;j<310;j++)
+        oval(x+6+random()*116,785+random()*220,.4+random()*1.4,1+random()*13,
+          (random()-.5)*.3,random()<.55?'#342d253d':'#f1e6c83d');
+    }
+  }
+  vegetation();
   const map = new T.CanvasTexture(atlas);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
-  const material = new T.MeshBasicMaterial({map, vertexColors:true, side:T.DoubleSide});
+  const material = new T.MeshBasicMaterial({map, vertexColors:true, alphaTest:.4, side:T.DoubleSide});
   const palette = new Map();
   const cache = new Map();
-  const TAU = Math.PI * 2;
-  const leaves = [
-    [0x498354,0x5c9a54,0x77a94e,0x91b84d],
-    [0x387e62,0x498f5f,0x5b9f5a,0x76b35a],
-    [0x52814a,0x749c4b,0x97af42,0xb9c752],
-    [0x417d59,0x57935a,0x69a24e,0x81b452]
-  ];
-  const warm = [0xad633c,0xcf793d,0xe49b39,0xf7b940];
-  const flowers = [0xba7280,0xe88d90,0xf5a0a1,0xffc9bc];
+  const warm = 0xffda88;
   function rgb(tint) {
     if (!palette.has(tint)) palette.set(tint,new T.Color(tint));
     return palette.get(tint);
@@ -158,7 +195,7 @@ window.makeStreets = function makeStreets(T) {
         if(j>=2)idx.push(k,k+j-1,k+j);
       }
     }
-    function pole(a,b,r1,r2,col,n=6) {
+    function pole(a,b,r1,r2,col,n=6,bark=0) {
       const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
       const len=Math.hypot(dx,dy,dz),flat=Math.hypot(dx,dy);
       const px=flat?dy/flat:1,py=flat?-dx/flat:0;
@@ -168,44 +205,46 @@ window.makeStreets = function makeStreets(T) {
         const t=j*TAU/n,ct=Math.cos(t),st=Math.sin(t);
         const vx=px*ct+sx*st,vy=py*ct+sy*st,vz=sz*st;
         const light=.72+.28*side*(-vx*.8+vz*.6);
-        vertex([a[0]+r1*vx,a[1]+r1*vy,a[2]+r1*vz],col,light*.83);
-        vertex([b[0]+r2*vx,b[1]+r2*vy,b[2]+r2*vz],col,light);
+        const u=bark?(bark+64+56*st)/2048:.8;
+        vertex([a[0]+r1*vx,a[1]+r1*vy,a[2]+r1*vz],col,light*(bark?.66:.83),u,bark?.008:.119);
+        vertex([b[0]+r2*vx,b[1]+r2*vy,b[2]+r2*vz],col,light,u,bark?.242:.119);
         const j0=k+j*2,j1=k+((j+1)%n)*2;
         idx.push(j0,j1,j0+1,j1,j1+1,j0+1);
       }
     }
-    // Irregular crowns with a lower shaded skirt and bright sky-facing facets.
+    // A central spray with smaller, outward-leaning branches around it.
+    // Keep 3+5*n random samples so later street furniture stays in place.
     function tuft(x,y,z,rx,ry,rz,green,n=6) {
-      const rings=[[],[]],rot=rnd()*TAU;
-      for(let row=0;row<2;row++)for(let k=0;k<n;k++){
-        const a=rot+TAU*(k+row*.51)/n;
-        const f=.82+rnd()*.24;
-        rings[row].push([x+rx*f*Math.cos(a),y+ry*((row-.5)*.85+(rnd()-.5)*.35),z+rz*f*Math.sin(a)]);
-      }
-      const stem=[x,y-ry,z],crown=[x+rx*(rnd()-.5)*.47,y+ry,z+rz*(rnd()-.5)*.45];
+      const rot=rnd()*TAU,leanX=(rnd()-.5)*.25,leanZ=(rnd()-.5)*.25;
       for(let k=0;k<n;k++){
-        const j=(k+1)%n;
-        const a=rings[0][k],b=rings[0][j],c=rings[1][k],d=rings[1][j];
-        const f=.86+side*.18*(-.8*(c[0]-x)/rx+.6*(c[2]-z)/rz)+rnd()*.10;
+        const a=rot+TAU*k/(n-1)+(rnd()-.5)*.35,dx=Math.cos(a),dz=Math.sin(a);
+        const w=(k?.63:.98)*(.93+rnd()*.16),h=ry*(k?.71:1)*(.92+rnd()*.16);
+        const cy=y+ry*(rnd()-.5)*.42;
+        const bx=x+rx*dx*(k?.54:0),bz=z+rz*dz*(k?.54:0);
+        const tx=bx+rx*(leanX+dx*.1),tz=bz+rz*(leanZ+dz*.1);
+        const sx=rx*dz*w,sz=-rz*dx*w;
+        const light=k?.95+side*.29*(-dx*.8+dz*.6):1.07;
+        const variant=Math.floor(rnd()*4),tile=green===flowers?2:variant%2;
+        const u=(640+256*tile)/2048,du=(variant<2?124:-124)/2048;
         const t=pos.length/3;
-        vertex(stem,green[0],.48*f);vertex(a,green[0],f*.72);vertex(b,green[0],f*.72);
-        vertex(a,green[0],f*.83);vertex(b,green[1],f*.72);vertex(c,green[1],f);
-        vertex(b,green[1],f*.78);vertex(c,green[2],f);vertex(d,green[2],f);
-        vertex(c,green[2],f);vertex(d,green[2],f);vertex(crown,green[3],1.09*f);
-        idx.push(t,t+1,t+2,t+3,t+4,t+5,t+6,t+7,t+8,t+9,t+10,t+11);
+        vertex([bx-sx,cy-h,bz-sz],green,light*.58,u-du,4/1024);
+        vertex([bx+sx,cy-h,bz+sz],green,light*.58,u+du,4/1024);
+        vertex([tx+sx,cy+h,tz+sz],green,light,u+du,252/1024);
+        vertex([tx-sx,cy+h,tz-sz],green,light,u-du,252/1024);
+        idx.push(t,t+1,t+2,t,t+2,t+3);
       }
     }
     function tree(x,z,h,green,detailed=true) {
       const r=h*.28;
-      const bark=pick([0x675553,0x795f48,0x6e5b4f]);
+      const bark=pick([0xf3ece8,0xffefdf,0xf3f4ed]);
       const p=[x+.12*(rnd()-.5),h*.36,z+.18*(rnd()-.5)];
-      pole([x,.12,z],[x,1.10,z],.195,.145,0xf2f1dd);
-      pole([x,1.10,z],p,.149,.135,bark);
-      pole(p,[x+.2,h*.69,z],.14,.06,bark);
+      pole([x,.12,z],[x,1.10,z],.195,.145,0xffffff,6,1408);
+      pole([x,1.10,z],p,.149,.135,bark,6,1280);
+      pole(p,[x+.2,h*.69,z],.14,.06,bark,6,1280);
       for (let j=0;j<(detailed?3:2);j++){
         const a=TAU*((rnd()-.5)*.15+j/3);
         const xx=x+r*.55*Math.cos(a),zz=z+r*.64*Math.sin(a),yy=h*(.60+rnd()*.09);
-        pole(p,[xx,yy,zz],.104,.05,bark,5);
+        pole(p,[xx,yy,zz],.104,.05,bark,5,1280);
         tuft(xx,yy,zz,r*.52,r*.68,r*.61,green);
       }
       tuft(x-.05,h*.79,z,r*.78,h*.26,r*.87,green,detailed?8:6);

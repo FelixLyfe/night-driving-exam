@@ -79,7 +79,9 @@ window.makeTraffic = function makeTraffic(T) {
       g.setAttribute('color',new T.Float32BufferAttribute(this.col,3));
       g.computeVertexNormals();
       g.computeBoundingSphere();
-      return new T.Mesh(g, material);
+      const mesh=new T.Mesh(g,material);
+      mesh.receiveShadow=!material.isMeshBasicMaterial;
+      return mesh;
     }
   }
 
@@ -108,7 +110,80 @@ window.makeTraffic = function makeTraffic(T) {
     const s = add(parent, new T.Mesh(flat,shadow), x,.018,z);
     s.rotation.x = -PI / 2;
     s.scale.set(width,length,1);
+    return s;
   }
+
+  // One small static environment for all cars, with the same blue sky and
+  // tree-lined horizon as the streets. No reflection camera or per-frame update.
+  const reflections=texture(512,256,c=>{
+    const g=c.createLinearGradient(0,0,0,256);
+    for(const [t,col] of [[0,'#548ac4'],[.34,'#adcee4'],[.5,'#e1e9ee'],[.51,'#727676'],[1,'#30353d']])
+      g.addColorStop(t,col);
+    c.fillStyle=g; c.fillRect(0,0,512,256);
+    for(let i=0;i<32;i++){
+      const x=i*16, h=21+15*Math.sin(i*7);
+      c.fillStyle=i%2?'#50636e':'#667787';
+      c.fillRect(x,128-h,16,h);
+      c.fillStyle='#99a4aa'; c.fillRect(x,128-h,2,h);
+      for(let y=128-h;y<128;y+=7)c.fillRect(x,y,16,1.8);
+    }
+    for(const x of [13,59,107,144,186,241,278,335,389,436,477]){
+      const y=77+17*Math.sin(x);
+      c.fillStyle='#353c3c';c.fillRect(x,y,3,130-y);
+      for(let k=0;k<46;k++){
+        c.fillStyle=['#364c42','#455e4a','#688262','#3d5444'][k%4];
+        c.beginPath();c.arc(x+15*Math.cos(k*x),y+16*Math.sin(k),2+k%7,0,TAU);c.fill();
+      }
+    }
+  });
+  reflections.mapping=T.EquirectangularReflectionMapping;
+  // Three texels set reflectance on rubber/trim, enamel, and glass. Keep
+  // these surfaces in one draw call even on a crowded approach.
+  const finishMap=new T.DataTexture(new Uint8Array([18,0,0,255,85,0,0,255,219,0,0,255]),3,1);
+  finishMap.needsUpdate=true;
+  const finish=new T.MeshPhongMaterial({
+    vertexColors:true,side:T.DoubleSide,envMap:reflections,combine:T.MixOperation,
+    reflectivity:.46,specularMap:finishMap,specular:0x374e69,shininess:112
+  });
+  function coachwork(trim,panels,windows){
+    const car=new Batch(),uv=[];
+    car.pos=trim.pos.concat(panels.pos,windows.pos);
+    car.col=trim.col.concat(panels.col,windows.col);
+    [trim,panels,windows].forEach((batch,k)=>{
+      for(let i=0;i<batch.pos.length;i+=3)uv.push((k+.5)/3,.5);
+    });
+    const mesh=car.bake(finish);
+    mesh.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    // Bow the pane normals slightly for continuous highlights across the glass.
+    const {position,normal}=mesh.geometry.attributes;
+    for(let i=position.count-windows.pos.length/3;i<position.count;i++){
+      v.fromBufferAttribute(normal,i);
+      const outward=Math.sign(v.y), dy=position.getY(i)-1.18;
+      if(Math.abs(v.z)>.2){
+        v.x+=outward*.23*position.getX(i);
+        v.z+=dy*.41;
+      }else{
+        v.y+=outward*dy*.36;
+        v.z+=outward*.095*position.getZ(i);
+      }
+      v.normalize();normal.setXYZ(i,v.x,v.y,v.z);
+    }
+    return mesh;
+  }
+  // Occlusion is darkest at the four tyre patches and fades past the sills.
+  const carShadow=shadow.clone();
+  carShadow.opacity=.9;
+  carShadow.map=texture(128,256,c=>{
+    c.fillStyle='white';
+    for(const s of sides)for(const z of [-1.417,1.398]){
+      const x=64+s*32,y=128-z*39;
+      c.drawImage(halo.image,x-14,y-13,28,26);
+    }
+    c.globalAlpha=.48;
+    c.drawImage(halo.image,0,0,128,256);
+    c.globalAlpha=.065;
+    for(let i=0;i<16;i++)c.fillRect(18+i,21+i*2,92-2*i,214-4*i);
+  });
 
   const plateMap = texture(512,160, ctx => {
     ctx.fillStyle='#124baa'; ctx.fillRect(0,0,512,160);
@@ -124,60 +199,79 @@ window.makeTraffic = function makeTraffic(T) {
   const plate = new T.MeshBasicMaterial({map:plateMap});
   const car = cached((color = 0x4288c8) => {
     const root = new T.Group(), body = new Batch(), lights = new Batch();
+    const panels = new Batch(), windows = new Batch();
     const primary = colorOf(color), gloss = primary.clone().lerp(new T.Color(0xdfedff),.12);
     const dark = shade(color,.58), mid = shade(color,.84);
-    const glass = 0x32516d, horizon = 0x577993;
+    const glass = 0x0b2339;
     const sections = [
       [-2.275,.72,.74], [-2.17,.838,.792], [-1.84,.899,.84], [-1.41,.915,.889],
       [-1.03,.911,.930], [-.56,.906,.94], [.3,.906,.955], [.94,.91,.966],
       [1.41,.915,.969], [1.73,.913,.953], [2,.89,.931], [2.19,.84,.90], [2.275,.74,.87]
     ];
-    const shades = [ink,dark,mid,primary,mid,primary,gloss,primary];
+    const shades = [ink,dark,mid,shade(primary,.74),mid,primary,shade(primary,.69),primary,gloss,primary,primary];
     for (const s of sides) {
       const waist = sections.map(([z,w,h]) => [
         [0,.167,z],[s*(w-.067),.167,z],[s*(w-.018),.238,z],
-        [s*(w-.041),.335,z],[s*(w-.004),h-.204,z],[s*w,h-.158,z],
-        [s*(w-.002),h-.056,z],[s*(w-.071),h,z],[0,h+.023,z]
+        [s*(w-.041),.335,z],[s*(w-.017),h-.335,z],[s*(w-.004),h-.204,z],
+        [s*w,h-.158,z],[s*(w-.008),h-.137,z],[s*(w-.002),h-.056,z],
+        [s*(w-.071),h,z],[s*(w-.18),h+.018,z],[0,h+.023,z]
       ]);
-      for (let i=1; i<waist.length; ++i) body.strip(waist[i-1],waist[i],shades);
+      for (let i=1; i<waist.length; ++i) panels.strip(waist[i-1],waist[i],shades);
       for (const end of [waist[0],waist[waist.length-1]]) {
         const center = end.map(p => [0,p[1],p[2]]);
-        body.strip(end,center,shades);
+        panels.strip(end,center,shades);
       }
       // Windows and pillars follow the changing width of the cabin.
       const baseF=[s*.852,.906,-1.09], baseR=[s*.848,.936,1.633];
       const topF=[s*.668,1.427,-.295], topR=[s*.669,1.427,.765];
-      body.quad(primary,baseF,topF,topR,baseR);
+      panels.quad(primary,baseF,topF,topR,baseR);
       const side = (y,z) => [s*(.859 - .355*(y-.922)), y,z];
-      body.quad(glass,side(.952,-.974),side(1.378,-.266),side(1.378,.206),side(.965,.249));
-      body.quad(glass,side(.965,.304),side(1.378,.261),side(1.378,.739),side(.983,1.438));
-      body.quad(ink,side(.964,.21),side(1.38,.164),side(1.38,.29),side(.965,.338));
-      body.quad(ink,side(.951,-.98),side(.979,-.934),side(1,1.407),side(.982,1.448));
-      body.quad(horizon,side(1.375,-.266),side(1.36,-.29),side(1.36,.138),side(1.375,.158));
-      body.quad(horizon,side(1.375,.31),side(1.36,.313),side(1.36,.761),side(1.375,.734));
-      const seam = (z) => [[s*.867,.335,z],[s*.904,.749,z],[s*.908,.796,z],[s*.906,.898,z]];
-      body.strip(seam(.208),seam(.218),[trim,trim,trim]);
+      body.quad(ink,side(.952,-.988),side(1.396,-.278),side(1.396,.745),side(.983,1.462));
+      const pane=(y,z)=>[s*(.864-.355*(y-.922)),y,z];
+      windows.quad(glass,pane(.973,-.915),pane(1.37,-.25),pane(1.37,.172),pane(.989,.213));
+      windows.quad(glass,pane(.989,.309),pane(1.37,.267),pane(1.37,.721),pane(.997,1.066));
+      windows.quad(glass,pane(1,1.108),pane(1.32,.807),pane(1.25,.94),pane(1.001,1.369));
+      body.quad(metal,side(.951,-.98),side(.963,-.957),side(.995,1.424),side(.982,1.448));
+      const seam = z=>[[s*.875,.273,z],[s*.897,.609,z],[s*.914,.797,z],[s*.913,.901,z],[s*.85,.968,z]];
+      for(const z of [-.967,.217,1.011])body.strip(seam(z),seam(z+.008),[trim,trim,trim,trim]);
       body.box(trim,s*.9,.236,0,.047,.047,1.96);
       for (const z of [.037,.99]) {
         body.box(dark,s*.91,.811,z,.021,.045,.186);
         body.box(metal,s*.921,.824,z,.019,.028,.163);
       }
       body.box(ink,s*.896,1,-.77,.18,.038,.066,0,.22*s);
-      body.oval(primary,s*.997,1.035,-.77,.118,.064,.077);
+      panels.oval(primary,s*.997,1.035,-.77,.118,.064,.077);
       body.oval(trim,s*1.002,1.028,-.727,.095,.048,.039);
       for (const z of [-1.417,1.398]) {
-        const wheel = (c,x,r,d,n=18) => body.cylinder(c, s*x,.325,z,r,d,0,PI/2,n);
-        body.cylinder(0x141b24,s*.892,.344,z,.344,.044,0,PI/2,20);
-        wheel(0x20242d,.825,.325,.196,20);
-        wheel(0x111b24,.923,.248,.008);
-        wheel(0xa9b5c0,.928,.221,.01);
-        wheel(0x38424e,.935,.191,.008);
+        // Radial cross-section from the rounded tyre shoulder to the brake disc.
+        const rim = (x,r,a) => [s*x,.325+r*Math.cos(a),z+r*Math.sin(a)];
+        const profile = [[.729,.314],[.891,.325],[.914,.32],[.925,.285],
+          [.922,.237],[.93,.224],[.935,.202],[.924,.196]];
+        const colors = [0x161d22,0x25292d,0x191d20,0x24292e,0x10161c,0xb7c4d0,0x56626d];
+        let prev;
+        for (let i=0;i<=18;i++) {
+          const a=i*TAU/18, edge=profile.map(([x,r])=>rim(x,r,a));
+          if(i){
+            body.strip(prev,edge,colors);
+            for(const p of [prev[7],edge[7],rim(.924,0,0)])body.point(p,colorOf(0x212b35));
+          }
+          prev=edge;
+        }
+        // The recessed wheel well and painted arch follow just the upper arc.
+        for(let i=-7;i<7;i++) {
+          const arc=a=>[rim(.92,.308,a),rim(.921,.36,a),rim(.91,.379,a)];
+          body.strip(arc(i*PI/12),arc((i+1)*PI/12),[0x0c1117,shade(primary,.82)]);
+        }
         for (let i=0;i<5;i++) {
           const a=i*TAU/5;
-          body.box(0xc4ced8,s*.941,.325+.115*Math.cos(a),z+.115*Math.sin(a),.013,.169,.042,a);
+          for(const f of sides){
+            const spoke=(x,t)=>[rim(x,.045,a+f*t),rim(x,.206,a+f*(.18+t*.5))];
+            body.strip(spoke(.932,.06),spoke(.944,.205),[0xadbcc7]);
+            body.strip(spoke(.944,.205),spoke(.933,.32),[0x647888]);
+          }
         }
-        wheel(metal,.941,.062,.022,10);
-        wheel(trim,.954,.031,.008,10);
+        const hub=a=>[rim(.952,.062,a),rim(.958,.031,a),rim(.958,0,0)];
+        for(let i=0;i<10;i++)body.strip(hub(i*TAU/10),hub((i+1)*TAU/10),[metal,trim]);
       }
       // Corner lamps and rear bumper reflectors.
       const f = (x,y,z) => [s*x,y,z];
@@ -186,34 +280,48 @@ window.makeTraffic = function makeTraffic(T) {
       lights.quad(0xffae35, f(.832,.639,-2.181),f(.836,.729,-2.181),f(.88,.753,-2.016),f(.88,.685,-2.016));
       body.box(ink,s*.58,.336,-2.279,.215,.092,.024);
       lights.box(0xf9fcff,s*.577,.357,-2.295,.154,.022,.009);
-      lights.quad(0xa7152a,f(.356,.678,2.283),f(.324,.815,2.283),f(.728,.804,2.283),f(.726,.656,2.283));
-      lights.quad(0xbd172a,f(.726,.657,2.283),f(.728,.804,2.283),f(.877,.845,2.091),f(.872,.728,2.092));
-      lights.quad(0xff4547,f(.361,.767,2.289),f(.354,.802,2.289),f(.717,.788,2.289),f(.719,.747,2.289));
-      lights.box(0xffefa6,s*.575,.708,2.288,.207,.023,.008);
+      const lens = (x,y,z,h)=>[0,.13,.34,.56,.76,.94,1].map(t=>f(x,y-t*h,z));
+      const bands=[0x4b1824,0xfa3341,0x8c1120,0xe3bdb6,0xc5162b,0x581628];
+      const tail=[lens(.29,.813,2.284,.085),lens(.54,.821,2.284,.145),
+        lens(.748,.817,2.284,.156),lens(.852,.85,2.199,.139),lens(.919,.86,1.889,.073)];
+      for(let i=1;i<tail.length;i++)lights.strip(tail[i-1],tail[i],i<3?bands:bands.map(c=>c===0xe3bdb6?0xa71522:c));
+      body.quad(trim,f(.544,.672,2.281),f(.554,.672,2.281),f(.522,.443,2.281),f(.51,.443,2.281));
       lights.box(0xe02f35,s*.62,.32,2.281,.157,.032,.014);
       body.box(metal,s*.617,.244,2.283,.181,.05,.018);
       body.box(ink,s*.617,.246,2.294,.153,.032,.01);
     }
     // Windshield, rear glass and roof.
-    function screen(bottom,top,breakAt) {
-      const row = ([outer,inner,y,z]) => [-outer,-inner,inner,outer].map(x=>[x,y,z]);
-      const split = row(bottom.map((v,i)=>v+(top[i]-v)*breakAt));
-      body.strip(row(bottom),split,[primary,glass,primary]);
-      body.strip(split,row(top),[primary,horizon,primary]);
+    function screen(bottom,top) {
+      const row = t=>{
+        const [outer,inner,y,z]=bottom.map((v,i)=>v+(top[i]-v)*t);
+        return [-outer,-inner,-inner+.023,inner-.023,inner,outer].map(x=>[x,y,z]);
+      };
+      panels.strip(row(0),row(.068),[primary,ink,ink,ink,primary]);
+      const a=row(.068),b=row(.951);
+      panels.quad(primary,a[0],b[0],b[1],a[1]);
+      panels.quad(primary,a[4],b[4],b[5],a[5]);
+      body.quad(ink,a[1],b[1],b[2],a[2]);
+      body.quad(ink,a[3],b[3],b[4],a[4]);
+      windows.quad(glass,a[2],b[2],b[3],a[3]);
+      panels.strip(b,row(1),[primary,ink,ink,ink,primary]);
     }
-    screen([.852,.783,.906,-1.09],[.668,.615,1.427,-.295],.84);
-    screen([.848,.738,.936,1.633],[.669,.593,1.427,.765],.758);
+    screen([.852,.783,.906,-1.09],[.668,.615,1.427,-.295]);
+    screen([.848,.738,.936,1.633],[.669,.593,1.427,.765]);
     for (const s of sides) {
-      body.quad(gloss,[s*.668,1.427,-.295],[s*.669,1.427,.765],[s*.533,1.473,.697],[s*.533,1.473,-.243]);
+      panels.quad(gloss,[s*.668,1.427,-.295],[s*.669,1.427,.765],[s*.533,1.473,.697],[s*.533,1.473,-.243]);
     }
-    body.quad(primary,[-.533,1.473,-.243],[.533,1.473,-.243],[.533,1.473,.697],[-.533,1.473,.697]);
-    body.quad(primary,[-.668,1.427,-.295],[.668,1.427,-.295],[.533,1.473,-.243],[-.533,1.473,-.243]);
-    body.quad(primary,[-.669,1.427,.765],[.669,1.427,.765],[.533,1.473,.697],[-.533,1.473,.697]);
+    panels.quad(primary,[-.533,1.473,-.243],[.533,1.473,-.243],[.533,1.473,.697],[-.533,1.473,.697]);
+    panels.quad(primary,[-.668,1.427,-.295],[.668,1.427,-.295],[.533,1.473,-.243],[-.533,1.473,-.243]);
+    panels.quad(primary,[-.669,1.427,.765],[.669,1.427,.765],[.533,1.473,.697],[-.533,1.473,.697]);
     lights.box(0xdc3e46,0,1.016,1.507,.359,.025,.049);
     body.box(trim,0,.655,-2.281,.695,.139,.035);
     for (let i=0;i<3;i++) body.box(metal,0,.607+i*.044,-2.303,.632,.012,.008);
     body.box(ink,0,.362,-2.28,.819,.14,.031);
-    body.box(metal,0,.803,2.282,.663,.031,.02);
+    body.box(metal,0,.803,2.282,.663,.024,.02);
+    body.box(dark,0,.44,2.279,1.03,.013,.009);
+    body.box(ink,0,.71,2.281,.54,.016,.013);
+    body.cylinder(metal,0,.772,2.292,.057,.012,PI/2);
+    body.cylinder(trim,0,.772,2.3,.038,.008,PI/2);
     body.box(ink,0,.238,2.281,1.35,.122,.011);
     for (const s of sides) {
       const z=s*2.306, y=s>0?.565:.487;
@@ -222,8 +330,8 @@ window.makeTraffic = function makeTraffic(T) {
       p.rotation.y = s>0?0:PI;
       p.scale.set(.458,.144,1);
     }
-    footprint(root,3.31,6.58);
-    root.add(body.bake(),lights.bake(fixed));
+    footprint(root,3.31,6.58).material=carShadow;
+    root.add(coachwork(body,panels,windows),lights.bake(fixed));
     return root;
   });
 
@@ -280,8 +388,9 @@ window.makeTraffic = function makeTraffic(T) {
     footprint(root,.91,1.148);
     // Solve each leg for a planted support foot and a raised, swinging foot.
     root.userData.walk = phase => {
-      const swing = Math.sin(phase), stride = Math.cos(phase);
-      const y = .846 + .045*swing*swing;
+      const resting = phase == null;
+      const swing = resting ? 0 : Math.sin(phase), stride = resting ? .09 : Math.cos(phase);
+      const y = resting ? .916 : .846 + .045*swing*swing;
       hips.position.set(.023*swing,y,0);
       torso.rotation.y = .157*stride;
       torso.rotation.x = -.049;
@@ -299,7 +408,7 @@ window.makeTraffic = function makeTraffic(T) {
         wrist.rotation.x = .39-.167*stride*side;
       }
     };
-    root.userData.walk(0);
+    root.userData.walk();
     return root;
   }
 

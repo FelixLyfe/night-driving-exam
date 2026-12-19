@@ -95,12 +95,17 @@ D 挡行驶中点「定速巡航」或按 C，按当前速度巡航。按钮显�
 
 渲染使用 Three.js r160，附带 [MIT 许可](drive/vendor/three-LICENSE.txt)。街区和交通模型分别在 `drive/city.js`、`drive/traffic.js`，通用路线与驾驶逻辑在 `drive/world.js` 和 `drive/sim.js`。城东路网几何及项目顺序在 `drive/chengdong.js`，路侧模型和三维场景在 `drive/avenue.js`、`drive/district.js`，路线示意图在 `drive/atlas.js`。
 
+三条路线共用 `drive/daylight.js` 生成天空、路面纹理和日照投影。树木和建筑的投影按车辆位置分区更新，移动的车辆与行人使用接地阴影。车漆和车窗使用共享环境贴图模拟反光。景观仅供练习时辨认路况，未按考场实景逐栋建模。
+
 ## 回归测试
 
-用 Node.js 运行 `node --test tests/*.cjs`，检查记录保存、错题归类、逐项重练、模式差异、巡航开关、道路判分、动态车流、六号线 B 段超车返道和灯光判分。车流测试通过 `drive/flow.js` 的随机数参数复现来车间距和观察时机。安装 Playwright CLI 后，可在本地服务器运行时测试灯光加载失败与重试。
+用 Node.js 运行 `node --test tests/*.cjs`，检查记录保存、错题归类、逐项重练、模式差异、巡航开关、道路判分、动态车流、六号线 B 段超车返道和灯光判分。车流测试通过 `drive/flow.js` 的随机数参数复现来车间距和观察时机。
+
+启动本地服务器后，用 Playwright CLI 分别检查三条路线的 WebGL 渲染与仪表布局、灯光加载失败与重试。
 
 ```sh
 playwright-cli open http://127.0.0.1:8000/
+playwright-cli run-code "$(cat tests/drive-scene.js)"
 playwright-cli run-code "$(cat tests/light-loading.js)"
 playwright-cli close
 ```

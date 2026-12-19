@@ -17,29 +17,38 @@ window.avenueAssets = function avenueAssets(T, paint) {
     function oval(x,y,w,h,color,a=0) {
       c.fillStyle=color; c.beginPath(); c.ellipse(x,y,w,h,a,0,PI*2); c.fill();
     }
-    // Each crown is a cluster of smaller boughs. Long hanging sprays give the
-    // willows a distinct outline even at the far end of the avenue.
+    // Build a canopy from shaded boughs, then break up their edges with
+    // groups of leaves. The large patches survive mipmapping at a distance.
     function leaves(x,willow) {
       c.save(); c.translate(x,0);
       c.beginPath(); c.rect(7,6,498,500); c.clip();
       const greens=willow
-        ? ['#345f46','#4e8049','#6c9b4a','#8cb650','#a9ca66','#c4da79']
-        : ['#2b5946','#3d7648','#538f4c','#70aa56','#94bf58','#b4d16d'];
-      for (let j=0;j<56;j++) {
-        const a=j*2.40, r=Math.sqrt((j+.5)/56), cx=250+r*175*cos(a), cy=(willow?180:246)+r*(willow?104:150)*sin(a);
-        const tone=Math.max(0,Math.min(3,Math.floor(3.2-cy/102+rnd()*1.6)));
-        const rad=38+rnd()*31;
-        oval(cx,cy,rad,rad*.85,greens[tone]);
-        for (let i=0;i<64;i++) {
-          const u=rnd()*PI*2, s=Math.sqrt(rnd()), bx=cx+cos(u)*s*rad*1.05, by=cy+sin(u)*s*rad;
-          const col=greens[Math.min(5,tone+(by<cy?1:0)+(rnd()>.78?1:0))];
-          oval(bx,by,3+rnd()*12,4+rnd()*11,col,u);
-          if (willow && i%5===0) {
-            const length=(50+rnd()*125)*(1+Math.abs(bx-256)/650);
-            const bend=(bx-256)*.11, phase=rnd()*5;
-            for(let y=0;y<length;y+=7) {
-              const v=y/length, dx=bend*v+sin(v*4+phase)*7;
-              oval(bx+dx+rnd()*4,by+y,2+4*(1-v),7+rnd()*6,col,(rnd()-.5)*.43);
+        ? ['#162f2a','#203f30','#305333','#40673a','#568049','#739849','#90af5c','#adc479','#c6d884']
+        : ['#132b29','#1b3d30','#284e34','#3b633e','#4d7c43','#6b944b','#88ad60','#afc576','#c7d88c'];
+      for (let j=0;j<91;j++) {
+        const a=j*2.4, r=Math.sqrt((j+.5)/91)*(.86+rnd()*.18);
+        const cx=256+r*198*cos(a), cy=(willow?176:245)+r*(willow?115:180)*sin(a);
+        const rad=24+rnd()*24;
+        const tone=Math.max(1,Math.min(5,Math.floor(4.4-cy/(willow?77:111)+rnd()*2)));
+        oval(cx,cy,rad*.87,rad*.71,greens[tone-1],a);
+        for(let i=0;i<16;i++){
+          const u=rnd()*PI*2, s=Math.sqrt(rnd()), bx=cx+cos(u)*s*rad, by=cy+sin(u)*s*rad;
+          const shade=Math.max(0,tone+(by<cy?1:-1)+(rnd()>.68?1:0));
+          const radius=6+rnd()*9;
+          oval(bx,by,radius,radius*.83,greens[shade],u);
+          for(let k=0;k<4;k++){
+            const t=rnd()*PI*2, lit=sin(t)<0;
+            oval(bx+cos(t)*radius,by+sin(t)*radius,2+rnd()*3,3+rnd()*5,
+              greens[Math.min(8,shade+(lit?1:0)+(rnd()>.8?1:0))],t);
+          }
+          if(willow&&i%4===0){
+            // Keep the silhouette ragged without clipping it at the atlas edge.
+            const length=(455-by)*(.18+rnd()*.65)+25;
+            const bend=(bx-256)*.08, phase=rnd()*5;
+            for(let y=0;y<length;y+=6){
+              const v=y/length, dx=bend*v+sin(v*4+phase)*6;
+              const col=greens[Math.max(0,shade+(rnd()>.72?1:0)-Math.floor(2*v))];
+              oval(bx+dx+(rnd()-.5)*6,by+y,1.8+3.5*(1-v),6+rnd()*6,col,(rnd()-.5)*.65);
             }
           }
         }
@@ -89,7 +98,20 @@ window.avenueAssets = function avenueAssets(T, paint) {
       rect(768,y,128,2,'#a1b4c3');
       for(let j=0;j<4;j++) glazing(772+31*j,y+12,27,39,(i+j)%3?'#61869b':'#547589');
     }
+    // Reserve a solid white sample for untextured geometry at (960,760).
+    // The two narrow strips wrap around the painted base and the upper trunk.
     rect(896,512,128,512,'#fff');
+    for(const y of [512,784]){
+      const washed=y===784;
+      c.save();c.beginPath();c.rect(896,y,128,240);c.clip();
+      rect(896,y,128,240,washed?'#d9d8c9':'#645747');
+      for(let j=0;j<340;j++){
+        const x=898+rnd()*124, v=y+4+rnd()*232;
+        const dark=rnd()<.58, color=washed?(dark?'#464a4340':'#fffbe36b'):(dark?'#221d1a85':'#e2c59c56');
+        oval(x,v, .3+rnd()*1.8,1+rnd()*(washed?9:17),color,(rnd()-.5)*.25);
+      }
+      c.restore();
+    }
   });
   // Mipmaps at distance soften the fine stems and the small window panes.
   atlas.anisotropy=Math.min(4,atlas.anisotropy);
@@ -128,12 +150,13 @@ window.avenueAssets = function avenueAssets(T, paint) {
       top(x,t,z,w,d,color,1.06);
     }
     // Tapered stems and metal tubes. Rings are shared by adjacent faces.
-    function stem(x,y,z,a,b,d,r,s,color,n=7) {
+    function stem(x,y,z,a,b,d,r,s,color,n=7,textureY=0) {
       const first=pos.length/3;
       for(let i=0;i<n;i++){
         const u=2*PI*i/n, dx=cos(u), dz=sin(u), f=.8+.26*(-dx*side*.8+dz*.6);
-        vertex([x+r*dx,y,z+r*dz],color,f*.87);
-        vertex([a+s*dx,b,d+s*dz],color,f);
+        const tex=textureY?960+58*dz:960;
+        vertex([x+r*dx,y,z+r*dz],color,f*(textureY?.62:.87),tex,textureY?textureY+235:760);
+        vertex([a+s*dx,b,d+s*dz],color,f,tex,textureY?textureY+5:760);
         const k=first+2*i, next=first+(2*i+2)%(2*n);
         idx.push(k,k+1,next,next,k+1,next+1);
       }
@@ -162,44 +185,51 @@ window.avenueAssets = function avenueAssets(T, paint) {
       top(.13,.174,z,.252,.98,0xdfe1d7,z%2===.5?.99:.95);
       quad([-.002,0,z-.49],[-.002,0,z+.49],[-.002,.167,z+.49],[-.002,.167,z-.49],concrete,.52,.94);
     }
+    // Lift only the edge of each bough nearest the curb. The tips behind
+    // the signs can droop lower, while the road-facing edge stays clear.
+    const clearance=(x,y)=>y<1?y:Math.max(y,3.46-.65*Math.max(0,x-1));
     function crown(x,y,z,w,h,angle,willow,tint,shade) {
-      const dx=Math.cos(angle)*w*.5, dz=Math.sin(angle)*w*.5;
+      const dx=cos(angle)*w*.5, dz=sin(angle)*w*.5;
       const u=willow?0:512;
-      quad([x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx,y+h,z+dz],[x-dx,y+h,z-dz],
-        tint,shade*.68,shade,[u+4,5,u+508,507]);
+      const lean=(rnd()-.5)*w*.18, lift=(rnd()-.5)*h*.12;
+      const tx=x-sin(angle)*lean, tz=z+cos(angle)*lean;
+      quad([x-dx,clearance(x-dx,y),z-dz],[x+dx,clearance(x+dx,y),z+dz],
+        [tx+dx,y+h+lift,tz+dz],[tx-dx,y+h-lift,tz-dz],
+        tint,shade*.54,shade,rnd()<.5?[u+4,5,u+508,507]:[u+508,5,u+4,507]);
     }
     function tree(z,willow) {
-      const x=2.22+(rnd()-.5)*.26, h=(willow?7.5:6.4)+rnd()*1.8;
-      const width=(willow?5.7:4.7)+rnd()*1.3;
-      const tilt=(rnd()-.5)*.28;
-      const bark=0x806449, r=.135+rnd()*.064;
-      box(x,.16,z,1.54,.07,1.62,0xb7bcb0);
-      top(x,.235,z,1.36,1.43,0x605847);
-      top(x,.24,z,.62,.67,0x514736);
-      stem(x,.24,z,x+tilt*.3,1.55,z,r*1.26,r,0xf4f2dd);
-      stem(x+tilt*.3,1.55,z,x+tilt,3.25,z,r,.113,bark);
-      const base=rnd()*PI;
-      const tint=[0xfff9ec,0xe9ffe6,0xfff8d0,0xedf5ff][Math.floor(rnd()*4)];
+      const x=2.22+(rnd()-.5)*.34, h=(willow?6.9:6.1)+rnd()*2.65;
+      const width=(willow?5.9:5.1)+rnd()*1.95;
+      const tilt=(rnd()-.5)*.44, wash=1.33+rnd()*.23;
+      const r=.13+rnd()*.059;
+      box(x,.16,z,1.54,.07,1.62,0x9a9e94);
+      top(x,.235,z,1.36,1.43,0x50493d);
+      top(x,.24,z,.62,.67,0x38352e);
+      stem(x,.24,z,x+tilt*.3,wash,z,r*1.26,r,0xffffff,7,784);
+      stem(x+tilt*.3,wash,z,x+tilt,3.25,z,r,.113,0xffffff,7,512);
+      const base=rnd()*PI, tint=[0xfff9ec,0xe5f7e4,0xfff3d0,0xedf5ff][Math.floor(rnd()*4)];
       for(let j=0;j<4;j++) {
-        const a=base+PI*.5*j, y=2.39+rnd()*.72;
-        const dx=cos(a), dz=sin(a), d=width*(.12+rnd()*.08);
-        stem(x+tilt*.8,y,z,x+d*dx,h*.56,z+d*dz,.092,.04,bark,5);
-        const bottom=willow ? Math.max(2.72,h*.30) : h*.40;
-        crown(x+d*dx,bottom+rnd()*.36,z+d*dz,
-          width*.76,h*(willow?.60:.53),a+PI*.5,willow,tint,.8+rnd()*.23);
+        const a=base+PI*.5*j+(rnd()-.5)*.31, y=2.15+rnd()*.81;
+        const dx=cos(a), dz=sin(a), d=width*(.11+rnd()*.11);
+        stem(x+tilt*.8,y,z,x+d*dx,h*.63,z+d*dz,.085,.03,0xffffff,5,512);
+        const bottom=2.06+Math.max(0,-dx)*.78+rnd()*.43;
+        const sunlight=.87+.24*(-side*dx*.8+dz*.6);
+        crown(x+d*dx,bottom,z+d*dz,width*(.64+rnd()*.13),
+          h*(.83+rnd()*.13)-bottom,a+PI*.5,willow,tint,sunlight);
       }
-      crown(x,h*.44,z,width*.76,h*.60,base+.61,willow,tint,1.09);
-      crown(x,h*.46,z,width*.78,h*.57,base+2.18,willow,tint,1.02);
+      crown(x+tilt,h*.37,z,width*.8,h*.69,base+.61,willow,tint,1.16);
+      crown(x+tilt,h*.42,z,width*.73,h*.6,base+2.18,willow,tint,1.07);
     }
     function hedge(z,length) {
-      const height=.66+rnd()*.33, color=rnd()>.46?0x639445:0x537f47;
-      box(6.48,.09,z,1.28,height*.79,length,color,.48);
+      const height=.57+rnd()*.31, color=rnd()>.46?0x365839:0x304f3b;
+      // Inset the dark core so the leafy sprays form both ends of the hedge.
+      box(6.31,.09,z,.98,height*.58,length-1.32,color,.48);
       for(let j=0;j<length;j+=2) {
         const gold=rnd()<.17;
-        const tint=gold?0xffce57:0xe0efbe;
+        const tint=gold?0xffda7b:0xeaf5d9;
         const p=z-length*.5+j+1;
         crown(5.8,.03,p,2.5,height+.46+rnd()*.38,PI*.5,false,tint,gold?1.35:.96);
-        crown(6.3,.10,p,1.86,height+.69,.34,false,tint,1.1);
+        crown(6.3,.02,p,1.96,height+.67,j===0?.73:-.73,false,tint,1.1);
       }
     }
     for(let k=0;k<4;k++) {
@@ -209,7 +239,8 @@ window.avenueAssets = function avenueAssets(T, paint) {
       if(!water && (k+seed)%5!==2) hedge(z,7.94);
     }
     // A blue foot, a tapered shaft and a single curved arm reaching over the road.
-    const x=1.38, z=seed%2===0?-.62:.6, h=cross?8.1:8.65;
+    // Set the poles on Chuangye Road behind the approaching turn boards.
+    const x=cross?1.84:1.38, z=seed%2===0?-.62:.6, h=cross?8.1:8.65;
     const steel=0xd7e0e3, blue=0x286898;
     box(x,.16,z,.49,.14,.49,0x9ba6aa);
     stem(x,.3,z,x,.45,z,.21,.16,blue,9);

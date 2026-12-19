@@ -23,11 +23,6 @@ window.createDriveWorld = function(canvas) {
   const T=THREE;
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(52,1,.07,460);
-  scene.background=new T.Color(0xcce7fa);
-  scene.fog=new T.FogExp2(0xd9edf8,.0062);
-  const sun=new T.DirectionalLight(0xfff2dc,1.65);
-  sun.position.set(-32,52,24);
-  scene.add(new T.HemisphereLight(0xe7f5ff,0xc1b8a4,1.85),sun);
   const city=window.makeStreets(T), traffic=window.makeTraffic(T);
   const generic=new T.Group();scene.add(generic);
   let district;
@@ -46,57 +41,29 @@ window.createDriveWorld = function(canvas) {
     tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     return tex;
   }
-  let seed=317;
-  function rand(){seed=(seed*16807)%2147483647;return seed/2147483647;}
-  // Cylindrical panorama, with distant ridges and wisps of cloud.
-  const skyTex=paint(4096,1024,(c,w,h)=>{
-    const g=c.createLinearGradient(0,0,0,h);
-    [[0,'#438ad3'],[.22,'#6aafeb'],[.42,'#a6d9fa'],[.5,'#def2ff'],[1,'#e6f7ff']].forEach(([t,col])=>g.addColorStop(t,col));
-    c.fillStyle=g;c.fillRect(0,0,w,h);
-    for(let j=0;j<40;j++) {
-      const x=170+rand()*(w-340),y=70+rand()*370,d=150*rand()+60;
-      for(let k=0;k<24;k++) {
-        const v=rand()-.5,r=d*(.05+.19*rand())*(1-Math.abs(v));
-        const cy=y-r*(.7+rand()*.5)+rand()*4;
-        c.fillStyle='rgba(255,255,253,.24)';c.beginPath();c.ellipse(x+v*d,cy,r*1.8,r,0,0,PI*2);c.fill();
-      }
-    }
-    for(let j=0;j<3;j++) {
-      c.beginPath();c.moveTo(0,h);
-      for(let x=0;x<=w;x+=2)c.lineTo(x,456+16*j+16*sin(x*.009+j*7)+10*cos(x*.023+j*3)+5*sin(x*.055)+rand()*3);
-      c.lineTo(w,h);c.fillStyle=['#c1ddef','#accfe2','#98c4da'][j];c.fill();
-    }
-  });
-  const sky=new T.Mesh(new T.CylinderGeometry(320,320,505,120,1,true),mat('white',{side:T.BackSide,map:skyTex,fog:false,depthWrite:false}));
-  sky.renderOrder=-10;scene.add(sky);
+  const daylight=createDaylight(T,renderer,scene,paint);
+  const {receive,caster,surface}=daylight;
   const unit=new T.PlaneGeometry(1,1);
   function flat(root,m,x,z,w,d,y=.01) {
     const o=put(new T.Mesh(unit,m),x,y,z,0,root);o.scale.set(w,d,1);o.rotation.x=-PI/2;return o;
   }
-  flat(generic,mat(0x87b170),-250,-900,2600,3000,-.5);
-  const asphaltTex=paint(512,512,(c,w,h)=>{
-    const pix=c.createImageData(w,h);
-    for(let i=0;i<pix.data.length;i+=4) {
-      const b=87+(rand()-.5)*25;
-      pix.data.set([b-6,b,b+7,255],i);
-    }
-    c.putImageData(pix,0,0);
-    for(let k=0;k<60;k++){
-      c.fillStyle='rgba(20,27,38,.012)';c.fillRect(rand()*512,0,rand()*20,512);
-    }
-  });
-  asphaltTex.wrapS=asphaltTex.wrapT=T.RepeatWrapping;
-  const asphalt=mat(0xffffff,{map:asphaltTex});
-  const lines=mat(0xf7f6eb), yellow=mat(0xffce46), roadBase=mat(0x53595f);
+  flat(generic,daylight.grass,-250,-900,2600,3000,-.5);
+  const asphalt=surface();
+  const fittings=daylight.fittings();
+  const lines=receive(mat(0xe4e4dc)),yellow=receive(mat(0xedb732)),roadBase=receive(mat(0x545758));
   function paving(root,w,d,x=0,z=0,h=0) {
     const geo=new T.PlaneGeometry(w,d),uv=geo.attributes.uv;
-    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w/7.2,uv.getY(i)*d/7.2);
+    for(let i=0;i<uv.count;i++){
+      const u=(uv.getX(i)-.5)*w/7.2,v=(uv.getY(i)-.5)*d/7.2;
+      uv.setXY(i,w>d?v:u,w>d?u:v);
+    }
     const mesh=put(new T.Mesh(geo,asphalt),x,h,z,0,root);mesh.rotation.x=-PI/2;
   }
   const arrow=mat(0xffffff,{transparent:true,alphaTest:.4,map:paint(96,284,(c)=>{
     c.fillStyle='#faf9ec';c.beginPath();c.moveTo(48,0);c.lineTo(90,112);c.lineTo(59,92);c.lineTo(59,284);
     c.lineTo(37,284);c.lineTo(37,92);c.lineTo(6,112);c.fill();
   })});
+  receive(arrow);
   function strip(x,z,a,length,breaks) {
     const root=put(new T.Group(),x,0,z,a);
     paving(root,14.4,length,0,-length/2);
@@ -108,6 +75,9 @@ window.createDriveWorld = function(canvas) {
         if(!near(s,18)){
           flat(sub,yellow,.11*side,0,.105,d);
           flat(sub,lines,7.08*side,0,.13,d);
+          const point=l=>({x:x-s*sin(a)+l*side*cos(a),z:z-s*cos(a)-l*side*sin(a),a});
+          fittings.place(point(6.66),true);
+          if(offset%96===(side>0?0:48))fittings.place(point(4.56),false);
         }
         for(let i=0;i<d-2;i+=8){
           const q=offset+i+2;
@@ -125,6 +95,7 @@ window.createDriveWorld = function(canvas) {
   strip(120,-860,PI/2,864,[120,720]);
   // Keep the straight road beyond the turn under approaching traffic.
   strip(-600,-740,0,1392,[120,1140]);
+  fittings.finish(generic);
   function intersection(x,z,through=false){
     const root=put(new T.Group(),x,0,z);
     if(through) {
@@ -167,7 +138,7 @@ window.createDriveWorld = function(canvas) {
       if(!visible && b.obj){generic.remove(b.obj);b.obj=null;}
       if(visible && !b.obj){
         const key=[b.i,b.side,b.kind].join('/');
-        if(!cache.has(key))cache.set(key,city.block(b.i,b.side,b.kind));
+        if(!cache.has(key))cache.set(key,caster(city.block(b.i,b.side,b.kind)));
         b.obj=put(cache.get(key).clone(),b.x,0,b.z,b.a);
       }
     }
@@ -267,19 +238,6 @@ window.createDriveWorld = function(canvas) {
     departure??=t;
     return 165-(t-departure)*speed;
   }
-  const shade=mat(0x12263a,{map:paint(256,128,(c,w,h)=>{
-    const g=c.createLinearGradient(0,0,w,0);
-    g.addColorStop(0,'#fff');g.addColorStop(1,'#ffffff00');
-    c.fillStyle=g;c.fillRect(0,0,w,h);
-  }),transparent:true,opacity:.16,depthWrite:false});
-  // Dappled shadows at the curb.
-  const shadowMesh=new T.InstancedMesh(unit,shade,blocks.length),dummy=new T.Object3D();
-  let count=0;
-  for(const b of blocks.filter(b=>b.side<0)){
-    dummy.position.set(b.x-5.25*cos(b.a),.009,b.z+5.25*sin(b.a));
-    dummy.rotation.set(-PI/2,b.a,0,'YXZ');dummy.scale.set(4,23.9,1);dummy.updateMatrix();shadowMesh.setMatrixAt(count++,dummy.matrix);
-  }
-  shadowMesh.count=count;generic.add(shadowMesh);
   // Mirror the actual road behind this car. The smaller render target is
   // refreshed independently of the forward view to keep the GPU load low.
   const rear=new T.PerspectiveCamera(16,4.3,.2,320);
@@ -304,7 +262,7 @@ window.createDriveWorld = function(canvas) {
     const track=Chengdong.tracks[state.route];
     const p=(track?.pose||pose)(s,lane);
     generic.visible=!track;
-    if(track&&!district)district=createDistrict({T,scene,traffic,mat,paint,put,paving,flat,asphalt,lines,arrow});
+    if(track&&!district)district=createDistrict({T,scene,traffic,mat,paint,put,paving,flat,daylight,lines,arrow});
     if(district)district.root.visible=!!track;
     renderTraffic(state,track);
     const boundary=trafficBoundary(state,track);
@@ -312,14 +270,20 @@ window.createDriveWorld = function(canvas) {
     else {heroCar.visible=outside;move(heroCar,s,lane);}
     const portrait=camera.aspect<1.18;
     if(home) {
-      camera.fov=portrait?52:42;
+      camera.fov=portrait?54:42;
       const sign=cos(p.a);
       camera.position.set(p.x-sign*(portrait?3.4:3.8),portrait?2.45:2.24,p.z+sign*(portrait?7.4:7.1));
-      target.set(p.x-sign*(portrait?.15:2.3),portrait?1.93:.9,p.z-sign*3.5);
+      // Leave the space above the car for the start controls on phones.
+      target.set(p.x-sign*(portrait?-.2:2.3),portrait?3.12:.9,p.z-sign*3.5);
     } else if(outside) {
-      const a=p.a+(state.orbit||0);
-      camera.fov=portrait?55:43;
-      camera.position.set(p.x+sin(a)*6.9,2.45,p.z+cos(a)*6.9);
+      const orbit=state.orbit||0;
+      // Tuck the inspection camera inside the line of curbside trees.
+      const outward=max(0,sin(orbit)),side=outward*(track?2.92:2.27);
+      const dx=outward?side:sin(orbit)*6.9,dz=cos(orbit)*6.9;
+      const radius=Math.hypot(dx,dz);
+      const half=2.93*min(1,Math.abs(dx)/radius+.38);
+      camera.fov=max(portrait?55:43,360/PI*Math.atan(half/((radius-.96)*camera.aspect)));
+      camera.position.set(p.x+dx*cos(p.a)+dz*sin(p.a),1.8+radius*.1,p.z-dx*sin(p.a)+dz*cos(p.a));
       target.set(p.x,.72,p.z);
     } else {
       camera.fov=portrait?71:clamp(99/camera.aspect,45,65);
@@ -334,7 +298,7 @@ window.createDriveWorld = function(canvas) {
     }
     camera.updateProjectionMatrix();
     camera.lookAt(target);
-    sky.position.copy(camera.position);
+    daylight.update(camera,state.route);
     if(!track){
       if(Math.abs(p.x-oldX)+Math.abs(p.z-oldZ)>10){
         refreshBlocks(p.x,p.z);oldX=p.x;oldZ=p.z;

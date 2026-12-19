@@ -1,9 +1,11 @@
 'use strict';
 // Both directions use the same world, so landmarks remain on the same side
 // of the street when the driver comes back.
-window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphalt,lines,arrow}){
+window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylight,lines,arrow}){
   const {PI,cos,sin,abs}=Math;
   const {street,edge,tracks,median,width,bankJunction,solidLength}=Chengdong;
+  const {receive,caster,surface}=daylight;
+  const fittings=daylight.fittings();
   const assets=avenueAssets(T,paint);
   const root=new T.Group();
   scene.add(root);
@@ -14,32 +16,61 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
     const o=put(new T.Mesh(unit,mat(color)),x,y,z,0,parent);
     o.scale.set(w,h,d);return o;
   }
-  flat(root,mat(0x85ac68),-400,0,3000,4100,-.36);
+  flat(root,daylight.grass,-400,0,3000,4100,-.36);
   const cityBlocks=[];
   function block(o,p,h=0,r=0){
-    at(o,p,h,r);cityBlocks.push(o);
+    at(caster(o),p,h,r);cityBlocks.push(o);
   }
-  const gray=mat(0x999fa4),water=mat(0x62b0cc),path=mat(0xb8bec1);
+  const gray=receive(mat(0x999fa4)),path=receive(mat(0xb8bec1));
+  let seed=773;
+  const random=()=>((seed=seed*16807%2147483647)/2147483647);
+  const ripples=paint(256,256,(c,w,h)=>{
+    c.fillStyle='#6993a0';c.fillRect(0,0,w,h);
+    for(let i=0;i<3800;i++){
+      c.fillStyle=random()<.5?'#ccdfe53b':'#32596444';
+      const x=random()*w,y=random()*h,len=random()*28;
+      c.fillRect(x,y,1.6,len);
+      if(y+len>h)c.fillRect(x,y-h,1.6,len);
+    }
+  });
+  ripples.wrapS=ripples.wrapT=T.RepeatWrapping;
+  const water=mat('white',{map:ripples});
+  // Distant trees at the edges of open plots and across the river.
+  const treeLine=paint(1024,256,(c,w,h)=>{
+    for(let j=0;j<3;j++){
+      for(let x=-30;x<w+36;x+=8+random()*14){
+        const y=72+j*47+29*sin(x*.019+j)+random()*46;
+        c.fillStyle=['#57735b','#405d45','#324c39'][j];c.fillRect(x-16,y,32,h);
+        for(let i=0;i<200;i++){
+          const a=2*PI*random(),r=Math.sqrt(random());
+          const dy=sin(a)*r;
+          c.fillStyle='hsl('+(81+random()*29)+' 28% '+(36-j*5-dy*11+random()*6)+'%)';
+          c.beginPath();c.arc(x+cos(a)*r*26,y+dy*47,1+random()*6,0,PI*2);c.fill();
+        }
+      }
+    }
+  });
+  treeLine.wrapS=T.RepeatWrapping;
+  const backdrop=mat(0xe3ebef,{map:treeLine,side:T.DoubleSide,alphaTest:.4});
   // Low clipped hedges follow the planted medians on the two divided roads.
-  const leaves=paint(512,128,(c,w,h)=>{
-    let seed=773;
-    const random=()=>((seed=seed*16807%2147483647)/2147483647);
-    c.fillStyle='#394f27';c.fillRect(0,28,w,h);
-    for(let i=0;i<5500;i++){
+  const leaves=paint(512,256,(c,w,h)=>{
+    c.fillStyle='#354b25';c.fillRect(0,26,w,h);
+    for(let i=0;i<12500;i++){
       const x=random()*w,y=6+random()*h+Math.sin(x*.05)*3;
-      c.fillStyle='hsl('+(72+random()*24)+' 40% '+(32+random()*12-y*.15)+'%)';
-      c.beginPath();c.ellipse(x,y,2+random()*5,2+random()*3,random()*3,0,PI*2);c.fill();
+      const shade=34+random()*17+3*sin(x*.062)*cos(y*.057)-y*.105;
+      c.fillStyle='hsl('+(75+random()*28)+' 39% '+shade+'%)';
+      c.beginPath();c.ellipse(x,y,1+random()*5,1+random()*3,random()*3,0,PI*2);c.fill();
     }
   });
   leaves.wrapS=T.RepeatWrapping;
-  const hedge=mat('white',{map:leaves,side:T.DoubleSide,alphaTest:.5});
-  const roadColors=mat('white',{vertexColors:true,side:T.DoubleSide});
+  const hedge=receive(mat('white',{map:leaves,side:T.DoubleSide,alphaTest:.5}));
+  const roadColors=receive(mat(0xedede9,{vertexColors:true,side:T.DoubleSide}));
   // Group markings, curb faces and median planting into short batches for
   // frustum culling. Samples follow the bend instead of intersecting tiles.
   function section(rd,from,to,holes,exits){
     const wide=edge[rd],divided=rd!=='cross',m=divided?median:0;
     const near=(s,list,k=0)=>list.some(([pos,gap])=>abs(s-pos)<gap+k);
-    const v=[],c=[],leafPts=[],leafUV=[],shade=new T.Color();
+    const v=[],c=[],leafPts=[],leafUV=[],trees=[],treeUV=[],shade=new T.Color();
     function quad(start,finish,x1,x2,h1,h2,col){
       const a=street(rd,start,x1),b=street(rd,start,x2),e=street(rd,finish,x1),f=street(rd,finish,x2);
       v.push(a.x,h1,a.z,b.x,h2,b.z,e.x,h1,e.z,b.x,h2,b.z,f.x,h2,f.z,e.x,h1,e.z);
@@ -58,7 +89,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
       geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ix);
       root.add(new T.Mesh(geo,material));
     }
-    ribbon(-wide,wide,rd==='cross'?.004:0,asphalt);
+    ribbon(-wide,wide,rd==='cross'?.004:0,surface(m,wide));
     if(rd==='bank'){
       ribbon(-wide-11,-wide,-.03,path);
       ribbon(-wide-120,-wide-11,-.14,water);
@@ -68,6 +99,17 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
       if(near(s,holes))continue;
       for(const k of [1,-1]){
         const x=k*wide;
+        if(!near(s,exits,7)){
+          const far=k*(rd==='bank'&&k<0?wide+120:64);
+          const a=street(rd,d,far),b=street(rd,d+4,far);
+          const u=d/56,t=(d+4)/56;
+          trees.push(a.x,-.4,a.z,b.x,-.4,b.z,b.x,13,b.z,a.x,-.4,a.z,b.x,13,b.z,a.x,13,a.z);
+          treeUV.push(u,0,t,0,t,1,u,0,t,1,u,1);
+        }
+        if(!near(s,holes,5)){
+          if(d%32===0)fittings.place(street(rd,s,k*(wide-.5)),true);
+          if(d%76===(k>0?16:52))fittings.place(street(rd,s,k*(m+4.5)),false);
+        }
         if(!near(s,exits))quad(d,d+4,x-k*.23,x-k*.1,.025,.025,0xf3f3e9);
         quad(d,d+4,k*(m+.15),k*(m+.27),.023,.023,divided?0xfaf9ea:0xf5c041);
         quad(d,d+4,k*(m+7.12),k*(m+7.26),.022,.022,0xf5f4ea);
@@ -80,9 +122,16 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
           const a=street(rd,d,k*w),b=street(rd,d+4,k*w);
           leafPts.push(a.x,.21,a.z,b.x,.21,b.z,b.x,h+.09,b.z,a.x,.21,a.z,b.x,h+.09,b.z,a.x,h+.09,a.z);
           leafUV.push(0,0,1,0,1,1,0,0,1,1,0,1);
-          quad(d,d+4,k*(w-.01),k*(w-.16),.2,h,0x496936);
-          quad(d,d+4,k*(w-.16),0,h,h,rd==='bank'&&d%36===0?0xc6bb4d:0x83a246);
-          if(k===1)quad(d,d+4,m,m+1.13,.012,.012,0x434d50);
+          const mid=street(rd,d),end=street(rd,d+4);
+          const m1=h+.08+.055*sin(d),m2=h+.08+.055*sin(d+4);
+          leafPts.push(a.x,h,a.z,b.x,h,b.z,end.x,m2,end.z,a.x,h,a.z,end.x,m2,end.z,mid.x,m1,mid.z);
+          leafUV.push(0,.85,1,.85,1,.39,0,.85,1,.39,0,.39);
+          for(const sign of [-1,1]){
+            if(!near(s+4*sign,holes))continue;
+            const [p,q]=sign<0?[a,mid]:[b,end];
+            leafPts.push(p.x,.2,p.z,q.x,.2,q.z,q.x,h,q.z,p.x,.2,p.z,q.x,h,q.z,p.x,h,p.z);
+            leafUV.push(0,0,.5,0,.5,.89,0,0,.5,.89,0,.89);
+          }
         }
       }
     }
@@ -90,12 +139,15 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
     geo.setAttribute('position',new T.Float32BufferAttribute(v,3));
     geo.setAttribute('color',new T.Float32BufferAttribute(c,3));
     root.add(new T.Mesh(geo,roadColors));
-    if(leafPts.length){
+    function strip(pts,uv,material,shadow){
+      if(!pts.length)return;
       const top=new T.BufferGeometry();
-      top.setAttribute('position',new T.Float32BufferAttribute(leafPts,3));
-      top.setAttribute('uv',new T.Float32BufferAttribute(leafUV,2));
-      root.add(new T.Mesh(top,hedge));
+      top.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+      top.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      const mesh=new T.Mesh(top,material);mesh.castShadow=shadow;root.add(mesh);
     }
+    strip(leafPts,leafUV,hedge,true);
+    strip(trees,treeUV,backdrop,false);
     for(let d=from+16;d<to;d+=32){
       for(const side of [-1,1]){
         const river=rd==='bank'&&side<0;
@@ -125,6 +177,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
     const breaks=gaps[rd].filter(([d])=>![365,1264,1195].includes(d));
     for(let s=-256;s<(rd==='cross'?width:1664);s+=128)section(rd,s,Math.min(s+128,rd==='cross'?width:1664),gaps[rd],breaks);
   }
+  fittings.finish(root);
   // The west end of Chuangye Road is a T junction, with the river beyond.
   function sideStreet(rd,d,span,both){
     const hub=place(new T.Group(),rd,d);
@@ -182,6 +235,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
     for(const [x,y] of [[68,256],[68,80],[50,80],[50,118],[4,61],[50,4],[50,41],[94,41],[94,256]])c.lineTo(x,y);
     c.closePath();c.fill();
   })});
+  receive(bendArrow);receive(diamond);
   for(const rd of ['east','bank']){
     for(const d of [43,79]){
       const g=place(new T.Group(),rd,d,0,true);
@@ -206,7 +260,8 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
     const gantry=place(new T.Group(),rd,d,edge[rd]+.65,back);
     const x=(rd==='cross'?5.4:tag==='left'?4.2:7.8)-edge[rd]-.65;
     box(gantry,0x657986,0,3.5,0,.22,7,.22);
-    box(gantry,0xced5d8,x/2,6.92,0,1-x,.19,.2);
+    box(gantry,0x839199,x/2,6.92,0,1-x,.19,.2);
+    caster(gantry);
     const object=put(traffic.light(true),x,.45,.14,0,gantry);
     object.scale.setScalar(1.24);
     lights.push({object,tag,rd,back});
@@ -230,6 +285,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
       c.font='bold 54px sans-serif';c.fillText(sub,256,192,464);
     });
     put(new T.Mesh(new T.PlaneGeometry(w,h),mat(0xffffff,{map:tex})),x,y,.106,0,obj);
+    caster(obj);
   }
   for(const rd of ['east','bank']){
     const east=rd==='east';
@@ -259,7 +315,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
   const cars=[0x435d76,0xe9edf4,0x427089,0x9a4240,0xf5f3ec].map(color=>traffic.car(color));
   root.add(hero,slow,ped,...cars);
   for(const [rd,d] of [['east',253],['bank',168]]){
-    for(let i=0;i<2;i++)at(traffic.walker(i?0xf4e7bf:0x469da2),street(rd,d+i*.95,edge[rd]+.96),.16,PI/2);
+    for(let i=0;i<2;i++)at(traffic.walker(i?0xf4e7bf:0x469da2),street(rd,d+i*.95,edge[rd]+.96),.16,i?.54:PI-.54);
   }
   function move(obj,p,offset=0){
     obj.position.set(p.x,0,p.z);obj.rotation.y=p.a+offset;
