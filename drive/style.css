@@ -51,6 +51,8 @@ h2{font-size:20px;line-height:1.45;font-weight:600;letter-spacing:.03em}
 .options button:nth-child(5) svg{color:#b6a5ff}
 footer{font-size:13px;line-height:1.75;color:#9baac1;text-align:center;padding:23px 0 17px}
 #lightBox{position:fixed;background:#090f1b;z-index:10}
+#lightLoading{height:100%;display:grid;place-content:center;justify-items:center;gap:24px;padding:20px;text-align:center;line-height:1.6}
+#lightLoading .buttons{justify-content:center}
 body:has(#lightBox:not([hidden])),body:has(dialog[open]){overflow:hidden}
 #prepHud,.task,.meta,#observeTag,.notice{position:absolute;top:20px;padding:13px 18px;border-radius:15px;background:#0a162ce8;box-shadow:0 4px 16px #0313252b;border:1px solid #f8fafb36;backdrop-filter:blur(9px)}
 #prepHud,.task{left:22px}

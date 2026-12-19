@@ -5,6 +5,7 @@
   const {PI,sin,cos,atan2}=Math;
   const width=976, median=2.4;
   const edge={east:12.6,bank:11.65,cross:9.5};
+  const bankJunction=[448,11],solidLength=22;
   const parked=road=>edge[road]-median-1.18;
   // Arc-length sampling keeps the car and the lane markings aligned through
   // the shallow reverse curve along the east bank of the Xiuyuan River.
@@ -70,8 +71,13 @@
     else add(back+50,back+495,13,'弯道会车','meet');
     if(A) add(back+477,back+601,5,'丁字路口直行','junction');
     const pass=back+(A?642:517);
-    add(pass,pass+118,9,'向左超车','pass',-1);
-    add(pass+235,pass+300,10,'返回原车道','lane',1,{returning:true});
+    // On 6B the passing lane crosses the riverside junction. Allow for the
+    // 4 m marking tiles and the 22 m lane change from 20 m behind the car.
+    const junction=back+tip-bankJunction[0],clearance=bankJunction[1]+solidLength+5;
+    const passMax=A?pass+214:junction-clearance;
+    const returnStart=A?pass+235:junction+clearance;
+    add(pass,pass+118,9,'向左超车','pass',-1,A?{}:{returnAfter:returnStart});
+    add(returnStart,returnStart+65,10,'返回原车道','lane',1,{returning:true});
     add(back+tip-310,back+tip-225,3,'向左变道','lane',-1);
     const crossIndex=steps.length;
     add(left-180,left,6,'路口左转','turn',-1,{signal:true,until:west+19});
@@ -96,9 +102,9 @@
     }
     const slow=steps.filter(i=>['slow','cross','junction'].includes(i.type));
     return {route,steps,ranges,pose,locate,u,back,left,west,right,endTurn,tail,tip,first,last,stop,end,
-      parked:parked(last),initial:parked(first),pass,passMax:pass+214,
+      parked:parked(last),initial:parked(first),pass,passMax,
       limitAt:s=>slow.some(i=>s>=i.goal-54&&s<i.goal+32)?30:40,
       wheel:s=>s>=u&&s<back?-110:s>=left&&s<west+19?-60:s>=right&&s<endTurn?76:0};
   }
-  window.Chengdong={street,edge,median,width,tracks:{'6A':make('6A'),'6B':make('6B')}};
+  window.Chengdong={street,edge,median,width,bankJunction,solidLength,tracks:{'6A':make('6A'),'6B':make('6B')}};
 })();

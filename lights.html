@@ -8,7 +8,7 @@
   <title>夜间灯光模拟考试 · 科目三</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="style.css">
-  <script defer src="app.js"></script>
+  <script defer src="app.js?v=fix1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -88,7 +88,11 @@
           <div class="eyebrow">科目三</div>
           <h1>夜间灯光模拟考试</h1>
           <p>随机抽取 <b>5</b> 个场景，提示音结束后 <b>5</b> 秒内完成操作</p>
-          <button class="primary" id="start"><svg class="i"><use href="#play"/></svg>开始考试</button>
+          <div class="actions" id="lightFallback">
+            <a class="secondary" href="./">返回首页</a>
+            <a class="primary" href="lights.html">重新加载</a>
+          </div>
+          <button class="primary" id="start" hidden><svg class="i"><use href="#play"/></svg>开始考试</button>
         </div>
         <div class="hero" id="exam" hidden>
           <div class="progress" id="progress"></div>

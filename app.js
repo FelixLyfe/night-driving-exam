@@ -78,9 +78,8 @@ function updateTip() {
 narrow.addEventListener('change', updateTip);
 
 function describeState() {
-  const current = lamp === 'low' && alternated ? 'flash' : lamp;
-  if (hazard && lamp === 'off') return '仅双闪灯';
-  return names[current] + (hazard ? ' + 双闪灯' : '');
+  const final = hazard && lamp === 'off' ? '仅双闪灯' : names[lamp] + (hazard ? ' + 双闪灯' : '');
+  return alternated ? '远近光交替 → ' + final : final;
 }
 
 function renderLamps() {
@@ -315,9 +314,9 @@ function finishCommand() {
   const remaining = deadline - performance.now();
   if (remaining > 0) { expireAfter(Math.ceil(remaining), generation, finishCommand); return; }
   const [text, answer] = scenes[sequence[index]];
-  const correct = answer === 'park' ? lamp === 'park' && hazard
-    : answer === 'flash' ? lamp === 'low' && alternated && !hazard
-    : lamp === answer && !hazard && !(answer === 'low' && alternated);
+  const correct = alternated === (answer === 'flash')
+    && lamp === (answer === 'flash' ? 'low' : answer)
+    && hazard === (answer === 'park');
   reports.push({text, answer, actual:describeState(), correct});
   if (++index < sequence.length) readCommand();
   else finishExam();
@@ -428,6 +427,8 @@ byId('scenes').innerHTML = scenes.slice(1, 14).map(([text, answer], i) =>
 renderVoice();
 renderLamps();
 setPhase('home');
+byId('lightFallback').hidden = true;
+byId('start').hidden = false;
 
 // The standalone light simulator also runs inside the C2 training page.
 if (window.parent !== window) {
@@ -458,4 +459,5 @@ if (window.parent !== window) {
   } else {
     byId('goHome').onclick=()=>send({action:'exit'});
   }
+  send({action:'ready'});
 }

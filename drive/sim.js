@@ -24,6 +24,8 @@
   const limitAt=s=>(s>=370&&s<=474)||(s>=1150&&s<=1260)||(s>=2080&&s<=2170)?30:40;
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const curve=x=>x*x*(3-2*x);
+  // Keep fractional speeds for movement, but grade what the driver can see.
+  const speedReading=value=>value>0?Math.max(1,Math.round(value)):0;
   // Pedal rates are changes in km/h per second of simulation time.
   const tapTime=.24, fullBrake=.72, fullGas=1.25;
   const ramp=(value,from,to)=>curve(clamp((value-from)/(to-from),0,1));
@@ -60,6 +62,7 @@
       this.enter(i);
     }
     get score(){return Math.max(0,100-this.records.reduce((sum,r)=>sum+r.loss,0));}
+    get displaySpeed(){return speedReading(this.speed);}
     get limit(){return (this.track?.limitAt||limitAt)(this.s);}
     get distance(){
       if(this.step.type==='park'&&this.s>=this.stop)return Math.max(0,this.length-this.s);
@@ -90,8 +93,13 @@
       this.info(reason+'　−'+points+' 分');
     }
     cancelSignal(){this.indicator=0;this.since=this.t;}
+    get signalRemaining(){
+      // Ignore floating-point drift at 3 s. Round up while any time remains.
+      return Math.max(0,Math.ceil((3-(this.t-this.since)-1e-8)*10)/10);
+    }
     signal(dir){
       if(this.ready&&this.step.type!=='start')return;
+      if(this.step.dir&&!this.ready)this.observed=false;
       if(this.indicator===dir){this.cancelSignal();return;}
       this.indicator=dir;
       this.since=this.t;
@@ -115,7 +123,7 @@
       this.cruiseSpeed=this.speed;
     }
     get cruiseSetting(){
-      return this.cruiseSpeed===null?null:Math.max(1,Math.round(this.cruiseSpeed));
+      return this.cruiseSpeed===null?null:speedReading(this.cruiseSpeed);
     }
     adjustCruise(delta){
       if(this.cruiseSpeed===null)return;
@@ -211,6 +219,9 @@
         case 'gear':
           if(this.speed>0)return this.info('请先踩刹车，完全停稳再换挡');
           if(!this.held)return this.info('请先踩下刹车');
+          if(this.step.type==='park'&&this.s>=this.stop&&this.gear==='D'&&!this.hand){
+            this.fault('停车时未先拉手刹再挂 P 挡');
+          }
           this.gear=this.gear==='P'?'D':'P';
           break;
         case 'hand':
@@ -224,8 +235,11 @@
     }
     checkSignal(){
       if(this.indicator!==this.step.dir)this.fault('转向灯方向不符或未开启',10);
-      else if(this.t-this.since<3)this.fault('打灯不足 3 秒');
-      if(!this.observed)this.fault('未观察周围');
+      else if(this.signalRemaining>0)this.fault('打灯不足 3 秒');
+      this.checkObservation();
+    }
+    checkObservation(){
+      if(!this.observed)this.fault(this.step.dir?'打灯后未观察周围':'未观察周围');
     }
     steer(dir){
       const {type}=this.step;
@@ -278,7 +292,7 @@
       this.driveSpeed(dt);
       this.s+=this.speed*dt/3.6;
       const s=this.s;
-      this.over=this.speed>this.limit+.5?(this.over||0)+dt:0;
+      this.over=this.displaySpeed>this.limit?(this.over||0)+dt:0;
       if(this.over>1.1)this.fault('超过本段限速',10);
       if(type==='pass'||(this.track?this.step.returning:i===10)){
         this.carS=Math.min(this.track?.passMax??1820,this.carS+dt*2.8);
@@ -313,14 +327,14 @@
       }
       if(!this.checked&&s>=goal-8&&['cross','turn','slow','meet','light','junction'].includes(type)){
         this.checked=true;
-        if(!this.observed)this.fault('未观察周围');
-        if((type==='cross'||type==='slow'||type==='junction')&&(!this.slowed||this.speed>30.5))this.fault('未按提示减速');
+        this.checkObservation();
+        if((type==='cross'||type==='slow'||type==='junction')&&(!this.slowed||this.displaySpeed>30))this.fault('未按提示减速');
       }
-      if(type==='turn'&&s>=goal-8&&s<=until&&this.speed>(uturn?15:25))this.fault('转弯时车速过快',10);
+      if(type==='turn'&&s>=goal-8&&s<=until&&this.displaySpeed>(uturn?15:25))this.fault('转弯时车速过快',10);
       if(type==='turn'&&this.ready&&s>=until)this.cancelSignal();
       if(uturn&&s>=until)this.lane=5.4;
       if(uturn&&s>=goal-1&&s<until&&this.speed>15){
-        this.cruiseSpeed=null;
+        if(this.displaySpeed>15||this.cruiseSetting>15)this.cruiseSpeed=null;
         this.speed=15;
       }
       this.turn=0;
@@ -338,7 +352,7 @@
       }
       this.wheel=(this.track?.wheel||wheelAngle)(s)-this.turn*165;
       if(this.s>=this.end&&type!=='park'&&!this.move)return this.finish();
-      if(type==='pass'&&this.ready&&!this.move&&s>=this.carS+22)this.enter(i+1);
+      if(type==='pass'&&this.ready&&!this.move&&s>=this.carS+22&&s>=(this.step.returnAfter??0))this.enter(i+1);
       else if(type!=='pass'&&i+1<this.course.length&&this.s>=this.course[i+1].start&&!this.move)this.enter(i+1);
       this.checkEnd();
     }
@@ -361,14 +375,16 @@
       if(dir&&!this.ready){
         if(this.indicator!==dir)return '请打开'+side+'转向灯，再点击「观察」确认周围情况。';
         if(!this.observed)return '请点击「观察」，确认周围情况。';
-        if(this.t-this.since<3)return '保持'+side+'灯，还需 '+(3-this.t+this.since).toFixed(1)+' 秒。';
+        if(this.signalRemaining>0)return '保持'+side+'灯，还需 '+this.signalRemaining.toFixed(1)+' 秒。';
         if(type==='start')return '观察完成，轻踩油门起步。';
         if(type==='park'&&this.s<this.stop-30)return '减速接近停车区，距入口 30 米内再向右靠边。';
         return '点击「'+side+'打」确认'+(type==='turn'?'转向，入弯前减速。':type==='park'?'向右靠边。':'变道。');
       }
       if(this.speed===0)return '确认安全后，踩油门继续行驶。';
       if(type==='turn'&&this.ready&&this.s<(this.step.until??goalEnd(i)))return '已确认方向，请减速至 '+((this.track?this.step.uturn:i===13)?'15':'25')+' km/h 以内通过。';
-      if(type==='pass'&&this.ready)return '保持左侧车道，超过前车并拉开距离后再返回。';
+      if(type==='pass'&&this.ready)return this.step.returnAfter
+        ?'保持左侧车道通过路口，等待返回原车道的口令。'
+        :'保持左侧车道，超过前车并拉开距离后再返回。';
       if(!this.observed&&['cross','meet','slow','light','junction'].includes(type))return '点击「观察」查看左右，注意来车和行人。';
       if((type==='slow'||type==='junction'||this.step.signal&&type==='cross')&&this.distance>0)return '轻踩刹车减速，控制在 30 km/h 以内。';
       if(type==='light'&&this.light==='green')return '绿灯已亮，确认路口安全后直行。';

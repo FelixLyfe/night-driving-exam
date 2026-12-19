@@ -7,7 +7,7 @@
   <title>科目三模拟考试 · C2 自动挡 · 济南城东</title>
   <meta name="description" content="济南城东备考练习，C2 自动挡六号线 A、B 段模拟和通用路线。3D 道路驾驶、夜间灯光模拟、语音口令和逐项复盘。">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="drive/style.css?v=cruise2">
+  <link rel="stylesheet" href="drive/style.css?v=fix1">
 </head>
 <body data-mode="home">
 <svg xmlns="http://www.w3.org/2000/svg" class="definitions" aria-hidden="true"><defs>
@@ -148,10 +148,10 @@
       <h3>全程模拟</h3>
       <p>先检查车辆并系好安全带，再完成开灯、5 个随机灯光场景和关灯。点击「继续道路考试」进入驾驶。单练道路会跳过准备及灯光。</p>
       <h3>起步和停车</h3>
-      <p>踩刹车后可挂 D 挡、松手刹。停车后拉手刹并挂 P 挡。为方便手机单手操作，刹停后会保持制动，踩油门解除。换挡用 G，手刹用 H。</p>
+      <p>踩刹车后可挂 D 挡、松手刹。停车区内停稳后，先拉手刹，再挂 P 挡。为方便手机单手操作，刹停后会保持制动，踩油门解除。换挡用 G，手刹用 H。</p>
       <h3>行驶和观察</h3>
       <p>轻点油门 ↑ 或刹车 ↓，每次微调约 1 km/h。长按逐渐加力，踏板下方的彩条显示力度。松开后缓慢滑行。刹车优先，松开刹车后需重新按油门。</p>
-      <p>Q、E 控制左右转向灯，V 观察周围。打灯后观察，等满 3 秒再执行对应操作。点击方向键 ← 或 → 确认方向，系统辅助完成转向并回正。</p>
+      <p>Q、E 控制左右转向灯，V 观察周围。打灯后观察，灯亮满 3 秒再执行对应操作。换向或重新打灯后须再次观察。点击方向键 ← 或 → 确认方向，系统辅助完成转向并回正。</p>
       <h3>定速巡航</h3>
       <p>挂 D 挡行驶时，点击「定速巡航」或按 C 保持当前车速。绿色按钮显示设定速度。点击两侧的「−」「+」或按键盘上的减号、加号键，每次调整 1 km/h。可连续点击，实际车速会平顺跟上。</p>
       <p>踩油门可临时提速，松开后会逐渐回到最新设定速度。再按 C 或踩刹车立即解除，松开刹车后需手动重新开启。</p>
@@ -166,16 +166,24 @@
     <div class="buttons" id="modalActions"></div>
   </div>
 </dialog>
-<div id="lightBox" hidden><iframe title="夜间灯光模拟考试" id="lightFrame"></iframe></div>
+<div id="lightBox" hidden>
+  <div id="lightLoading">
+    <p id="lightLoadText" role="status"></p>
+    <div class="buttons">
+      <button class="secondary" id="lightBack">返回首页</button>
+      <button class="primary" id="lightRetry">重新加载</button>
+    </div>
+  </div>
+</div>
 <script src="drive/vendor/three.min.js"></script>
 <script src="drive/city.js"></script>
 <script src="drive/traffic.js?v=cd1"></script>
-<script src="drive/chengdong.js?v=cd1"></script>
+<script src="drive/chengdong.js?v=fix1"></script>
 <script src="drive/avenue.js?v=cd1"></script>
-<script src="drive/district.js?v=cd1"></script>
+<script src="drive/district.js?v=fix1"></script>
 <script src="drive/atlas.js?v=cd1"></script>
 <script src="drive/world.js?v=cd1"></script>
-<script src="drive/sim.js?v=cruise2"></script>
-<script src="drive/main.js?v=cruise2"></script>
+<script src="drive/sim.js?v=fix1"></script>
+<script src="drive/main.js?v=fix1"></script>
 </body>
 </html>

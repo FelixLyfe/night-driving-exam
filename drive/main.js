@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const embeddedLights='';
 const soundURL=id=>'drive/audio/'+id+'.mp3';
 const modal=$('modal');
-const frame=$('lightFrame');
+let frame,lightTimer;
 const controls=Array.from($('desk').querySelectorAll('button[data-act]'));
 const assignments={ArrowUp:'gas',ArrowDown:'brake',ArrowLeft:'left',ArrowRight:'right',w:'gas',s:'brake',a:'left',d:'right',q:'leftLight',e:'rightLight',v:'look',c:'cruise','+':'cruiseUp','=':'cruiseUp','-':'cruiseDown',g:'gear',h:'hand'};
 const pressed=new Map();
@@ -91,8 +91,9 @@ function change(value){
   $('hud').hidden=$('desk').hidden=$('driveFoot').hidden=value!=='drive';
   $('pauseBtn').hidden=value!=='drive';
   $('lightBox').hidden=value!=='lights';
-  if(value!=='lights'&&(frame.hasAttribute('src')||frame.hasAttribute('srcdoc'))){
-    frame.removeAttribute('srcdoc');frame.removeAttribute('src');
+  if(frame){
+    clearTimeout(lightTimer);
+    frame.remove();frame=null;
     readPref();
   }
   if(modal.open)modal.close();
@@ -120,12 +121,32 @@ function showPrep(){
 }
 function lights(){
   change('lights');
+  $('lightLoading').hidden=false;
+  $('lightLoadText').textContent='正在加载夜间灯光考试…';
+  // A fresh window on retry keeps late messages from an old attempt out.
+  frame=document.createElement('iframe');
+  frame.id='lightFrame';
+  frame.title='夜间灯光模拟考试';
+  frame.hidden=true;
   frame.name=full?'c2-full':'c2-light';
   if(embeddedLights)frame.srcdoc=full?embeddedLights.replace('<html ', '<html data-full="true" '):embeddedLights;
-  else frame.src='lights.html';
+  else frame.src='lights.html?v=fix1';
+  $('lightBox').append(frame);
+  lightTimer=setTimeout(()=>{
+    $('lightLoadText').textContent='灯光考试加载超时，请检查网络后重试。';
+  },8000);
 }
+$('lightBack').onclick=home;
+$('lightRetry').onclick=lights;
 window.addEventListener('message',e=>{
   if(mode!=='lights'||e.source!==frame.contentWindow||e.data?.source!=='c2-lights')return;
+  if(e.data.action==='ready'){
+    clearTimeout(lightTimer);
+    $('lightLoading').hidden=true;
+    frame.hidden=false;
+    return;
+  }
+  if(frame.hidden)return;
   if(e.data.action==='exit')return home();
   if(e.data.action!=='continue'||!full||!Array.isArray(e.data.reports)||e.data.reports.length!==7)return;
   lightReport=e.data.reports;
@@ -138,7 +159,7 @@ function drive(key){
   sim=new DriveSession(key,{speak,notice,finish:complete},route);
   if(full){
     const mistakes=lightReport.filter(item=>!item.correct);
-    sim.records.unshift({name:'上车准备',issues:[],loss:0},{name:'夜间灯光',issues:mistakes.map(a=>a.text+'，应为'+a.expected),loss:Math.min(100,mistakes.length*15)});
+    sim.records.unshift({name:'上车准备',issues:[],loss:0},{name:'夜间灯光',issues:mistakes.map(a=>a.text+'，实际操作为'+a.actual+'，应为'+a.expected),loss:Math.min(100,mistakes.length*15)});
   }
   refresh();
 }
@@ -267,9 +288,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 function set(id,value){
   if($(id).textContent!==String(value))$(id).textContent=String(value);
 }
-const displayedSpeed=value=>value>0?Math.max(1,Math.round(value)):0;
 function refresh(){
-  const {step,s,speed,gear,hand,indicator,look}=sim;
+  const {step,s,displaySpeed,gear,hand,indicator,look}=sim;
   const dist=Math.ceil(sim.distance);
   const arrow=step.type==='turn'?((sim.track?step.uturn:step.i===13)?'↶':step.dir<0?'↰':'↱'):step.dir===1?'↗':step.dir===-1?'↖':'↑';
   set('taskName',step.name);set('taskArrow',arrow);
@@ -283,11 +303,11 @@ function refresh(){
   $('cruiseDown').disabled=!cruising||target<=1;
   $('cruiseUp').disabled=!cruising||target>=55;
   $('speed').classList.toggle('cruising',cruising);
-  set('speed',displayedSpeed(speed));set('gearInfo',gear);set('hint',sim.hint());
+  set('speed',displaySpeed);set('gearInfo',gear);set('hint',sim.hint());
   $('handInfo').hidden=!hand;
   $('arrowL').classList.toggle('lit',indicator===-1);
   $('arrowR').classList.toggle('lit',indicator===1);
-  $('limit').parentElement.classList.toggle('fast',speed>sim.limit+.5);
+  $('limit').parentElement.classList.toggle('fast',displaySpeed>sim.limit);
   $('wheel').style.setProperty('--angle',(sim.wheel||0)+'deg');
   $('progressTrack').firstElementChild.style.transform='scaleX('+Math.min(1,s/sim.length)+')';
   $('notice').hidden=sim.t>=tipUntil;

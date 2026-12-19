@@ -3,7 +3,7 @@
 // of the street when the driver comes back.
 window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphalt,lines,arrow}){
   const {PI,cos,sin,abs}=Math;
-  const {street,edge,tracks,median,width}=Chengdong;
+  const {street,edge,tracks,median,width,bankJunction,solidLength}=Chengdong;
   const assets=avenueAssets(T,paint);
   const root=new T.Group();
   scene.add(root);
@@ -71,7 +71,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
         if(!near(s,exits))quad(d,d+4,x-k*.23,x-k*.1,.025,.025,0xf3f3e9);
         quad(d,d+4,k*(m+.15),k*(m+.27),.023,.023,divided?0xfaf9ea:0xf5c041);
         quad(d,d+4,k*(m+7.12),k*(m+7.26),.022,.022,0xf5f4ea);
-        const solid=near(s,holes,22)&&!near(s,holes,1);
+        const solid=near(s,holes,solidLength)&&!near(s,holes,1);
         if(d%8===0||solid)quad(d,d+(solid?4:3.25),k*(m+3.52),k*(m+3.68),.026,.026,0xf5f3ed);
         if(divided){
           quad(d,d+4,k*m,k*m,0,.21,0xb8b6ab);
@@ -120,7 +120,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
     }
   }
   const gaps={east:[[0,18],[365,9],[659,11],[1055,16],[1264,16],[1420,19]],
-    bank:[[0,18],[448,11],[1195,17],[1416,18]],cross:[[0,18],[535,12],[width,18]]};
+    bank:[[0,18],bankJunction,[1195,17],[1416,18]],cross:[[0,18],[535,12],[width,18]]};
   for(const rd of ['east','bank','cross']){
     const breaks=gaps[rd].filter(([d])=>![365,1264,1195].includes(d));
     for(let s=-256;s<(rd==='cross'?width:1664);s+=128)section(rd,s,Math.min(s+128,rd==='cross'?width:1664),gaps[rd],breaks);
@@ -138,7 +138,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,asphal
     }
   }
   sideStreet('east',659,176,false);sideStreet('east',1055,184,false);
-  sideStreet('east',1420,430,true);sideStreet('bank',448,104,true);sideStreet('bank',1416,280,true);
+  sideStreet('east',1420,430,true);sideStreet('bank',bankJunction[0],104,true);sideStreet('bank',1416,280,true);
   sideStreet('cross',535,275,true);
   // Paved corner radii at the two right turns.
   for(const [x,z] of [[-width+10,-8],[-11,8]]){
