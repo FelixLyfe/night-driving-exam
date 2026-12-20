@@ -3,7 +3,12 @@
 // once, when driving ends. A drill keeps the identity of the original question.
 window.ExamHistory = (() => {
   const key='c2-exam-history-v1';
-  const routes=['3','2','6A','6B','generic'];
+  const revisedRoutes=['3','2'];
+  const routes=[...revisedRoutes,'3B','6A','6B','generic'];
+  // These two route IDs were reused after the course changed. Even the
+  // same step name at the same index can now refer to a different location.
+  const routeVersion=2;
+  const isLegacyRoute=row=>revisedRoutes.includes(row.route)&&row.routeVersion!==routeVersion;
   const parts=['all','lane','cross','pass','park'];
   const validScene=n=>Number.isInteger(n)&&n>=0&&n<=14;
   const validStep=n=>Number.isSafeInteger(n)&&n>=0;
@@ -89,9 +94,11 @@ window.ExamHistory = (() => {
   function roadEntry(test,{part,full,lightReport,focus}){
     // The first two summary rows in a full run don't represent road events.
     const road=test.records.filter(row=>validStep(row.stepIndex));
-    return {time:Date.now(),kind:full?'full':validStep(focus)?'drill':'road',
+    const entry={time:Date.now(),kind:full?'full':validStep(focus)?'drill':'road',
       part,training:test.training,route:test.route,score:test.score,
       items:full?[...lightItems(lightReport,15),...road]:road};
+    if(revisedRoutes.includes(test.route))entry.routeVersion=routeVersion;
+    return entry;
   }
   function mistakes(entries){
     const byItem=new Map();
@@ -99,6 +106,7 @@ window.ExamHistory = (() => {
     // to the corrected list. Keep its most recent mistake available for review.
     for(const row of entries)for(const item of row.items){
       const isLight=validScene(item.scene);
+      if(!isLight&&isLegacyRoute(row))continue;
       const id=isLight?'light/'+item.scene:row.route+'/'+item.stepIndex;
       if(!byItem.has(id))byItem.set(id,{
         route:isLight?null:row.route,corrected:item.loss===0,total:0,errors:0
@@ -113,5 +121,5 @@ window.ExamHistory = (() => {
     return Array.from(byItem.values()).filter(stat=>stat.errors)
       .sort((a,b)=>b.errors-a.errors||b.lastError-a.lastError);
   }
-  return {key,list,save,validReports,recordLights,roadEntry,mistakes,get unavailable(){return unavailable;}};
+  return {key,list,save,validReports,recordLights,roadEntry,mistakes,isLegacyRoute,get unavailable(){return unavailable;}};
 })();

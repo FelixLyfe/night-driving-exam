@@ -124,7 +124,12 @@ globalThis.TrafficFlow = class TrafficFlow {
     if(d.isUTurn){
       // A step may cross the decision line by a fraction of a metre.
       // Use signed distance to compare both vehicles at the same instant.
-      const approach=Math.min(6,(d.u-5-d.s)/Math.max(3,speed));
+      // At a standstill the car needs time to reach the 3 m/s approach
+      // speed. Allow for the distance lost while accelerating at 1.1 m/s²
+      // (just below the initial pedal rate), including at the decision line.
+      const pace=3;
+      const startDelay=Math.max(0,pace-speed)**2/(2*1.1*pace);
+      const approach=Math.min(6,(d.u-5-d.s)/Math.max(pace,speed))+startDelay;
       for(const car of this.cars){
         if(car.kind!=='oncoming'||(car.u??d.u)!==d.u)continue;
         const gap=car.s-d.u;

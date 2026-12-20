@@ -34,7 +34,7 @@ function drill(route,focus){
   return {d,clips,reports,until,cruise,stop};
 }
 
-for(const route of ['6A','6B','generic','3','2']){
+for(const route of ['6A','6B','generic','3','3B','2']){
   test(route+' 每个项目均可独立完成，只播报和结算目标项目',()=>{
     const steps=DriveSession.stepsFor(route);
     let previousLane;

@@ -425,14 +425,16 @@
         // Normal turns check observation on steering. Only grade a missed
         // confirmation here, while the 8 m checkpoint still grades speed.
         if(type==='turn'&&!uturn)this.checkObservation();
-        this.stopAt(decisionLine,uturn?'掉头前未确认来车，已辅助制动':'未及时确认转向，已辅助制动');
+        this.stopAt(decisionLine,uturn?'掉头前未确认来车，已辅助制动':
+          this.step.autonomous?'未及时自主变道，已辅助制动':'未及时确认转向，已辅助制动');
       }
       if(type==='park'){
         const latest=this.stop+(this.track?35:50);
         if(!this.ready&&s>=latest)this.stopAt(latest,'未及时向右靠边，已辅助制动');
         if(s>=this.length)this.stopAt(this.length,'未在停车区内停稳，已辅助制动');
       }
-      if(!this.checked&&s>=goal-8&&['cross','slow','meet','light','junction'].includes(type)){
+      // Some approaches are judged at a road marking before the crossing.
+      if(!this.checked&&s>=(this.step.checkAt??goal-8)&&['cross','slow','meet','light','junction'].includes(type)){
         this.checked=true;
         this.checkObservation();
         if((type==='cross'||type==='slow'||type==='junction')&&(!this.slowed||this.displaySpeed>30))this.fault('未按提示减速');

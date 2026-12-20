@@ -63,3 +63,46 @@ test('忽略题目类型混淆、同场重复计数和错误分类，保留正�
   for(const bad of invalid)assert.equal(h.save(bad),false);
   assert.equal(h.unavailable,false);
 });
+
+test('重绘的道路项目与旧记录同名同下标时，历史得分保留，待练和已练对只统计当前路线',()=>{
+  for(const route of ['2','3']){
+    const old=[road(300,0,route),{...road(100,10,route),kind:'drill'}];
+    const [first,second]=tabs(old),h=first.history;
+    assert.equal(h.mistakes(h.list()).length,0);
+    const attempt=(time,loss)=>{
+      const {items,score,training}=road(time,loss,route);
+      const entry=h.roadEntry({records:items,score,training,route},{part:'all',focus:1});
+      return h.save({...entry,time});
+    };
+    // A pending error can be older than a clean result from a stale tab.
+    assert.equal(attempt(200,5),false);
+    const [pending]=h.mistakes(h.list());
+    assert.deepEqual([pending.total,pending.errors,pending.corrected],[1,1,false]);
+    first.allowWrite();
+    assert(attempt(400,0));
+    const rows=second.history.list();
+    assert.deepEqual(JSON.parse(JSON.stringify(rows.filter(h.isLegacyRoute))),old);
+    const [fixed]=second.history.mistakes(rows);
+    assert.deepEqual([fixed.total,fixed.errors,fixed.corrected],[2,1,true]);
+  }
+});
+
+test('旧版全程灯光仍可纠正，独立灯光写入时保留三号线两段和其他路线',()=>{
+  const lamp={scene:1,name:'通过急弯',loss:15,issues:['操作错误']};
+  const full={...road(100,10,'3'),kind:'full',score:75};
+  full.items.unshift(lamp);
+  const [first,second]=tabs([full]),h=first.history;
+  first.allowWrite();
+  for(const route of ['3','3B','6A','6B','generic']){
+    const {items,score,training}=road(200,5,route);
+    assert(h.save(h.roadEntry({records:items,score,training,route},{part:'all'})));
+  }
+  const roads=h.list();
+  assert(second.history.recordLights({training:'practice',focus:1,
+    reports:[{scene:1,text:lamp.name,correct:true,actual:'交替',expected:'交替'}]}));
+  assert.deepEqual(h.list().slice(1),roads);
+  const stats=h.mistakes(h.list());
+  assert.deepEqual(Array.from(stats.filter(s=>!s.corrected),s=>s.route).sort(),['3','3B','6A','6B','generic']);
+  const light=stats.find(s=>s.route===null);
+  assert.deepEqual([light.total,light.errors,light.corrected],[2,1,true]);
+});

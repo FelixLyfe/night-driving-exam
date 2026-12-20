@@ -19,7 +19,9 @@ function createHistoryView({showModal,startDrill,canDrive,drillMode,routeNames,t
     return entry.part==='lights'?entry.score+' / '+entry.items.length+' 题':entry.score+' 分';
   }
   function context(entry){
-    return [routeNames[entry.route],trainingNames[entry.training],date.format(entry.time)].filter(Boolean).join(' · ');
+    const name=ExamHistory.isLegacyRoute(entry)?
+      (entry.route==='3'?'章丘三号线':'章丘二号线')+'（旧版）':routeNames[entry.route];
+    return [name,trainingNames[entry.training],date.format(entry.time)].filter(Boolean).join(' · ');
   }
   function position(item,route){
     if(isLamp(item))return '夜间灯光';
@@ -87,6 +89,8 @@ function createHistoryView({showModal,startDrill,canDrive,drillMode,routeNames,t
     const box=$('detailPanel');
     box.replaceChildren(make('strong',score(entry),'total'),make('h3',title(entry)),make('p',context(entry)));
     const errors=failed(entry);
+    const legacy=ExamHistory.isLegacyRoute(entry);
+    if(legacy&&errors.some(item=>!isLamp(item)))box.append(make('p','路线点位已调整，旧版道路错题仅供复盘，不计入错题专项。','storageNote'));
     if(entry.part==='lights'&&entry.items.length===7){
       box.append(make('p','开灯'+(entry.items[0].loss?'错误':'正确')+' · 场景答对 '+entry.items.slice(1,6).filter(i=>!i.loss).length+' / 5 · 关灯'+(entry.items[6].loss?'错误':'正确')));
     }
@@ -95,8 +99,12 @@ function createHistoryView({showModal,startDrill,canDrive,drillMode,routeNames,t
       const row=make('div',null,'reviewRow');
       const main=make('div');
       const loss=entry.part==='lights'?'错误':'−'+item.loss+' 分';
-      main.append(make('small',position(item,entry.route)),make('b',item.name),make('span',loss,'lost'),make('p',item.issues.join(' · ')));
-      row.append(main,drillButton(item,entry.route));
+      const archived=legacy&&!isLamp(item);
+      const location=archived?'旧版道路项目':position(item,entry.route);
+      main.append(make('small',location),make('b',item.name),make('span',loss,'lost'),make('p',item.issues.join(' · ')));
+      const button=archived?make('button','仅供复盘','drillBtn'):drillButton(item,entry.route);
+      if(archived)button.disabled=true;
+      row.append(main,button);
       box.append(row);
     }
     showModal('detailPanel','成绩复盘',[['返回记录',()=>history(false)],['错题专项',()=>mistakes()]]);

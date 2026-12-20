@@ -1,5 +1,5 @@
 async page => {
-  // Run in an empty profile. Both roads deliberately fail the same item to
+  // Run in an empty profile. All three drives deliberately fail the same item to
   // catch any history or retry code that uses only the step number as its key.
   const url=page.url().split('#')[0],offline=url.startsWith('file:');
   const context=await page.context().browser().newContext({
@@ -39,7 +39,7 @@ async page => {
     await observe();
     check(await el(routeButton('3')+'[aria-pressed=true]').count()===1,'直接打开 3 号线链接时未选中');
     await tap('#voice');
-    for(const id of ['3','2']){
+    for(const id of ['3','3B','2']){
       if(id==='2')await tab.setViewportSize({width:390,height:844});
       // Leave the current route and reselect from the home screen.
       await tap(routeButton('6A'));
@@ -70,12 +70,12 @@ async page => {
       const [row]=await saved();
       check(row.route===id&&row.kind==='road'&&row.items[0].loss>0,'道路扣分记录错误 '+id);
     }
-    check(titles['2']!==titles['3']&&maps['2']!==maps['3'],'两条路线共用同一标题或路线图');
+    check(new Set(Object.values(titles)).size===3&&new Set(Object.values(maps)).size===3,'两条路线共用同一标题或路线图');
     const roads=await saved();
-    check(roads.length===2,'两次道路成绩没有分别保存');
+    check(roads.length===3,'三次道路成绩没有分别保存');
 
     // The standalone page loads its own history validator. Its write must
-    // preserve both road attempts. The single-file build embeds this page.
+    // preserve all road attempts. The single-file build embeds this page.
     if(offline)await tap('[data-start=lights]');
     else await tab.goto(await tab.evaluate(()=>new URL('lights.html',location.href).href),{timeout:40000});
     const lamps=offline?tab.frameLocator('#lightFrame'):tab;
@@ -102,8 +102,8 @@ async page => {
     await tap(routeButton('6B'));
     await tap('#historyBtn');
     const rows=el('#historyList [data-review]');
-    check(await rows.count()===3,'考试记录数错误');
-    for(const id of ['3','2']){
+    check(await rows.count()===4,'考试记录数错误');
+    for(const id of ['3','3B','2']){
       const row=rows.filter({hasText:titles[id]});
       check(await row.count()===1,'考试记录标题错误 '+id);
       await row.tap();
@@ -111,7 +111,7 @@ async page => {
       await tap('#modalActions .secondary');
     }
     await tap('#toMistakes');
-    for(const id of ['3','2']){
+    for(const id of ['3','3B','2']){
       await tap('#mistakeList '+drill(id));
       await checkRoad(id,0);
       await tab.evaluate(()=>{
@@ -128,11 +128,11 @@ async page => {
         '错题重练保存到错误的路线或项目 '+id);
       await tap('#modalActions .secondary');
       check(await el(routeButton('6B')+'[aria-pressed=true]').count()===1,'重练后没有恢复原路线');
-      check(await el('#mistakeList [data-drill]').count()===(id==='3'?1:0),'纠正一条路线影响了另一条');
+      check(await el('#mistakeList [data-drill]').count()===(id==='3'?2:id==='3B'?1:0),'纠正一条路线影响了另一条');
     }
     await tap('#masteredBtn');
-    for(const id of ['3','2'])await el('#mistakeList '+drill(id)).waitFor();
+    for(const id of ['3','3B','2'])await el('#mistakeList '+drill(id)).waitFor();
     check(!errors.length,errors.join('\n'));
-    return '3、2 号线手机入口、地图、起步、'+(offline?'内嵌':'独立')+'灯光写入、历史复盘和分线错题重练通过';
+    return '3A、3B、2 号线手机入口、地图、起步、'+(offline?'内嵌':'独立')+'灯光写入、历史复盘和分线错题重练通过';
   }finally{await context.close();}
 }

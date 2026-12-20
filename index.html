@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0a101d">
   <title>科目三模拟考试 · C2 自动挡 · 济南城东</title>
-  <meta name="description" content="济南城东备考练习，C2 自动挡章丘三号线、二号线、六号线 A、B 段模拟和通用路线。3D 道路驾驶、夜间灯光模拟、语音口令和逐项复盘。">
+  <meta name="description" content="济南城东备考练习，C2 自动挡章丘二号线、三号线 A、B 段、六号线 A、B 段模拟和通用路线。3D 道路驾驶、夜间灯光模拟、语音口令和逐项复盘。">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="drive/style.css?v=routes23">
+  <link rel="stylesheet" href="drive/style.css?v=maps1">
 </head>
 <body data-mode="home">
 <svg xmlns="http://www.w3.org/2000/svg" class="definitions" aria-hidden="true"><defs>
@@ -74,7 +74,7 @@
       </div>
       <div id="prepHud" hidden><span id="prepLabel">上车准备</span><b id="prepStep"></b></div>
       <div id="hud" hidden>
-        <div class="task"><span id="taskArrow">↑</span><div><strong id="taskName"></strong><span id="distance"></span><button id="locationBtn" hidden title="查看当前位置与实车视频"></button></div></div>
+        <div class="task"><span id="taskArrow">↑</span><div><strong id="taskName"></strong><span id="distance"></span><span id="landmark" hidden></span><button id="locationBtn" hidden title="查看当前位置与实车视频"></button></div></div>
         <div class="meta"><strong id="limit">40</strong><div><span id="score">100 分</span><small id="meter">0 m</small><small id="suggestion" hidden></small></div></div>
         <div id="observeTag" hidden></div>
         <div id="mirror" aria-hidden="true"></div>
@@ -127,10 +127,11 @@
 
     <div id="routes">
       <div class="segments" role="group" aria-label="选择练习路线">
-        <button data-route="3" aria-pressed="false">三号线</button>
-        <button data-route="2" aria-pressed="false">二号线</button>
-        <button data-route="6A" aria-pressed="true">六号线 A</button>
-        <button data-route="6B" aria-pressed="false">六号线 B</button>
+        <button data-route="3" aria-label="三号线 A 段" aria-pressed="false">3<span> 号线 </span>A</button>
+        <button data-route="3B" aria-label="三号线 B 段" aria-pressed="false">3<span> 号线 </span>B</button>
+        <button data-route="2" aria-label="二号线" aria-pressed="false">2 号线</button>
+        <button data-route="6A" aria-label="六号线 A 段" aria-pressed="true">6<span> 号线 </span>A</button>
+        <button data-route="6B" aria-label="六号线 B 段" aria-pressed="false">6<span> 号线 </span>B</button>
         <button data-route="generic" aria-pressed="false">通用<span>路线</span></button>
       </div>
       <span id="routeSummary"></span>
@@ -185,7 +186,7 @@
       </div>
     </section>
   </article>
-  <footer id="foot">备考地点为济南市驾驶技能第二考场（城东驾考中心）。章丘路线参考公开讲解和路网推绘，路名、点位与里程为估算，路线和评分以实际考试为准。<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></footer>
+  <footer id="foot">备考地点为济南市驾驶技能第二考场（城东驾考中心）。章丘路线参考路线图、公开讲解和路网推绘，路名、点位与里程为估算，路线和评分以实际考试为准。<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></footer>
   <footer id="driveFoot" hidden>轻点油门或刹车微调约 1 km/h，长按逐渐加力。按 C 开启巡航，用 − / + 每次调节 1 km/h，再按 C 或踩刹车解除。</footer>
 </main>
 <dialog id="modal">
@@ -194,7 +195,7 @@
     <section id="helpPanel" hidden>
       <h3>训练模式</h3>
       <p>新手教学会标出下一步操作，出错时说明改法。日常练习只给简短提示。两种模式都显示建议车速、转向灯倒计时和即时扣分。</p>
-      <p>模拟考试保留项目口令、车速和限速牌，需自行观察、计时和判断车距。成绩和错题在结束时公布。巡航默认关闭，可在首页勾选「允许巡航」。</p>
+      <p>模拟考试保留项目口令、车速和限速牌，需自行观察、计时和判断车距。自主变道没有语音口令，请提前查看路线图，沿途留意路标。成绩和错题在结束时公布。巡航默认关闭，可在首页勾选「允许巡航」。</p>
       <h3>全程模拟</h3>
       <p>先检查车辆并系好安全带，再完成开灯、5 个随机灯光场景和关灯。点击「继续道路考试」进入驾驶。单练道路会跳过准备及灯光。</p>
       <h3>考试记录和错题专项</h3>
@@ -214,7 +215,7 @@
       <p>巡航不会根据限速、路口或前车自动减速。需要减速或让行时请主动刹车。</p>
       <h3>练习评分</h3>
       <p>从 100 分开始，灯光错误、漏观察、打灯不足、未减速等会扣分，危险操作触发模拟制动。90 分及以上为本页练习达标。分项练习只评所选区间。</p>
-      <p>路程、提示和扣分为本页模拟设定，仅用于熟悉操作流程。章丘路线参考公开实车讲解，路名、点位和指令时机有估算。教学和日常练习中点击左上角路名可暂停并查看路线图。通用路线为虚拟街道。</p>
+      <p>路程、提示和扣分为本页模拟设定，仅用于熟悉操作流程。章丘路线参考路线图和公开实车讲解，路名、点位和指令时机有估算。教学和日常练习中点击左上角路名可暂停并查看路线图。通用路线为虚拟街道。</p>
     </section>
     <section id="historyPanel" hidden>
       <div class="recordTools"><span id="historyCount"></span><button id="toMistakes">错题专项 <svg><use href="#forward"/></svg></button></div>
@@ -252,18 +253,18 @@
 <script src="drive/vendor/three.min.js"></script>
 <script src="drive/city.js?v=scene1"></script>
 <script src="drive/traffic.js?v=scene1"></script>
-<script src="drive/chengdong.js?v=fix1"></script>
-<script src="drive/routes.js?v=routes23"></script>
+<script src="drive/chengdong.js?v=maps1"></script>
+<script src="drive/routes.js?v=maps1"></script>
 <script src="drive/avenue.js?v=scene1"></script>
-<script src="drive/district.js?v=routes23"></script>
-<script src="drive/route-district.js?v=routes23"></script>
-<script src="drive/atlas.js?v=routes23"></script>
+<script src="drive/district.js?v=maps1"></script>
+<script src="drive/route-district.js?v=maps1"></script>
+<script src="drive/atlas.js?v=maps1"></script>
 <script src="drive/daylight.js?v=mobile1"></script>
 <script src="drive/world.js?v=routes23"></script>
-<script src="drive/flow.js?v=routes23"></script>
-<script src="drive/sim.js?v=routes23"></script>
-<script src="drive/history.js?v=routes23"></script>
-<script src="drive/records.js?v=review1"></script>
-<script src="drive/main.js?v=routes23"></script>
+<script src="drive/flow.js?v=maps1"></script>
+<script src="drive/sim.js?v=maps1"></script>
+<script src="drive/history.js?v=maps1"></script>
+<script src="drive/records.js?v=maps1"></script>
+<script src="drive/main.js?v=maps1"></script>
 </body>
 </html>
