@@ -8,7 +8,7 @@ async page => {
   try {
     await page.reload();
     await page.locator('#loading').waitFor({state:'hidden',timeout:10000});
-    for(const [route,width,height] of [['6A',1320,900],['6B',390,844],['generic',844,390]]){
+    for(const [route,width,height] of [['6A',1320,900],['6B',390,844],['generic',844,390],['3',1280,820],['2',360,740]]){
       await page.setViewportSize({width,height});
       await tap('[data-route="'+route+'"]');
       await tap('[data-start=prep]');
@@ -35,7 +35,7 @@ async page => {
       await page.getByText('退出模拟',{exact:true}).click();
     }
     if(errors.length)throw Error(errors.join('\n'));
-    return '三条路线加载、绕车、驾驶位渲染和仪表布局通过';
+    return '五条路线加载、绕车、驾驶位渲染和仪表布局通过';
   } finally {
     page.off('console',onConsole);
     page.off('pageerror',onError);

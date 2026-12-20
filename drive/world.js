@@ -25,7 +25,8 @@ window.createDriveWorld = function(canvas) {
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(52,1,.07,mobile?270:460);
   const traffic=window.makeTraffic(T), generic=new T.Group();
-  let district,city,activeMap;
+  const districts=new Map();
+  let assets,city,activeMap;
   const put=(obj,x,y,z,a=0,root=generic)=>{
     obj.position.set(x,y,z);obj.rotation.y=a;root.add(obj);return obj;
   };
@@ -198,7 +199,9 @@ window.createDriveWorld = function(canvas) {
   }
   // A through vehicle stays on the road it entered. In particular, it must
   // not follow the learner's U-turn or jump carriageways at the opening.
-  function trafficPose({kind,s,lane,origin},track){
+  function trafficPose(vehicle,track){
+    if(track?.trafficPose)return track.trafficPose(vehicle);
+    const {kind,s,lane,origin}=vehicle;
     const opposing=kind==='oncoming';
     if(track){
       // The outer lane on Chuangye Road turns right at its end.
@@ -311,7 +314,13 @@ window.createDriveWorld = function(canvas) {
     }
     const track=Chengdong.tracks[state.route];
     const p=(track?.pose||pose)(s,lane);
-    if(track&&!district)district=createDistrict({T,scene,traffic,mat,paint,put,paving,flat,daylight,lines,arrow});
+    // The two halves of 6 share a district. Only build other streets on demand.
+    const plan=track?.roads?track:null;
+    if(track&&!districts.has(plan)){
+      assets??=avenueAssets(T,paint);
+      districts.set(plan,createDistrict({T,scene,traffic,mat,paint,put,paving,flat,daylight,lines,arrow,assets},plan));
+    }
+    const district=districts.get(plan);
     if(!track&&!city)buildGeneric();
     // An invisible map would still update every world matrix on every pass.
     const map=track?district.root:generic;
@@ -323,7 +332,7 @@ window.createDriveWorld = function(canvas) {
       mirrorTime=-1;
     }
     renderTraffic(state,track);
-    const boundary=trafficBoundary(state,track);
+    const boundary=plan?0:trafficBoundary(state,track);
     if(track)district.render(state,p,outside,boundary);
     else {heroCar.visible=outside;move(heroCar,s,lane);}
     const portrait=camera.aspect<1.18;

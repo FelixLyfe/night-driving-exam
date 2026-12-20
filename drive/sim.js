@@ -36,8 +36,9 @@
   function entryLane(steps,i,u,initial){
     if(i===0)return initial;
     for(let j=i-1;j>=0;j--){
-      const {type,dir,goal}=steps[j];
-      if(goal===u)return 5.4;
+      const {type,dir,goal,uturn,exitLane}=steps[j];
+      if(type==='turn'&&exitLane!=null)return exitLane;
+      if(uturn||goal===u)return 5.4;
       if(type==='lane'||type==='pass')return dir<0?1.8:5.4;
     }
     return 5.4;
@@ -86,7 +87,9 @@
     }
     get score(){return Math.max(0,100-this.records.reduce((sum,r)=>sum+r.loss,0));}
     get displaySpeed(){return speedReading(this.speed);}
-    get isUTurn(){return this.step.type==='turn'&&this.step.goal===this.u;}
+    get isUTurn(){return this.step.type==='turn'&&(this.step.uturn||this.step.goal===this.u);}
+    get turnEnd(){return this.step.until??(this.isUTurn?this.back:goalEnd(this.step.i));}
+    get hasWalker(){return this.step.type==='cross'&&!this.step.signal&&(!this.track||!!this.step.walker);}
     get returning(){return this.track?!!this.step.returning:this.step.i===10;}
     get needsGap(){return this.isUTurn||this.step.type==='lane'||this.step.type==='pass';}
     get nearTurn(){return !this.isUTurn||this.s>=this.u-30;}
@@ -97,10 +100,10 @@
     }
     get suggestedSpeed(){
       if(this.training==='exam')return null;
-      const {type,signal,until,i}=this.step;
+      const {type,signal}=this.step;
       if((signal||type==='light')&&this.timeAtLight!==null&&this.light==='red')return 0;
-      if(type==='cross'&&!signal&&this.distance<=57&&this.pedX>-.9)return 0;
-      if(type==='turn'&&this.s<(until??goalEnd(i)))return this.isUTurn?15:25;
+      if(this.hasWalker&&this.distance<=57&&this.pedX>-.9)return 0;
+      if(type==='turn'&&this.s<this.turnEnd)return this.isUTurn?15:25;
       if(type==='park')return this.s>=this.stop?0:10;
       if(type==='start')return 15;
       return Math.min(30,this.limit);
@@ -112,6 +115,14 @@
     enter(i) {
       this.step=this.course[i];
       if(this.track){
+        // A drill can start on either side of any opening. Keep its stream
+        // active until the step after the manoeuvre, including the arc.
+        const turns=this.track.turns;
+        if(turns?.length){
+          const opening=turns.find(t=>t.back>this.step.start)??turns[turns.length-1];
+          this.u=opening.u;
+          this.back=opening.back;
+        }
         this.light=this.step.signal?'red':'green';
         this.pedStart=null;this.pedX=10.1;
       }
@@ -372,9 +383,9 @@
       if(this.done)return;
       this.t+=dt;
       const {i,type,goal,signal}=this.step;
-      const walker=type==='cross'&&(!this.track||this.step.walker);
+      const walker=this.hasWalker;
       const uturn=this.isUTurn;
-      const until=this.step.until??goalEnd(i);
+      const until=this.turnEnd;
       this.driveSpeed(dt);
       this.s+=this.speed*dt/3.6;
       const s=this.s;
@@ -427,8 +438,10 @@
         if((type==='cross'||type==='slow'||type==='junction')&&(!this.slowed||this.displaySpeed>30))this.fault('未按提示减速');
       }
       if(type==='turn'&&s>=goal-8&&s<=until&&this.displaySpeed>(uturn?15:25))this.fault('转弯时车速过快',10);
-      if(type==='turn'&&this.ready&&s>=until)this.cancelSignal();
-      if(uturn&&s>=until)this.lane=5.4;
+      if(type==='turn'&&s>=until){
+        if(this.ready)this.cancelSignal();
+        this.lane=this.step.exitLane??(uturn?5.4:this.lane);
+      }
       if(uturn&&s>=goal-1&&s<until&&this.speed>15){
         if(this.displaySpeed>15||this.cruiseSetting>15)this.cruiseSpeed=null;
         this.speed=15;
@@ -474,7 +487,7 @@
       if(this.training==='exam')return {text:'',action:null};
       const learn=this.training==='learn';
       const cue=(action,brief,detail)=>learn?{text:detail,action}:{text:brief,action:null};
-      const {type,dir,i}=this.step;
+      const {type,dir}=this.step;
       const side=dir<0?'左':'右';
       const lamp=dir<0?'leftLight':'rightLight';
       if(this.speed===0&&type==='park'&&this.s>=this.stop&&this.ready&&!this.move){
@@ -487,7 +500,7 @@
       if(this.hand)return cue('hand','松手刹','点击「手刹」解除驻车制动。');
       if(this.flow.closingIn&&this.speed>0)return cue('brake','减速，保持车距','正在接近同车道前车，请减速拉开距离。');
       if(this.move)return this.speed===0?cue('gas','继续行驶','轻踩油门，继续完成转向。'):cue(null,'控制车速','正在平稳调整方向，注意控制车速。');
-      if(type==='cross'&&!this.step.signal&&this.distance<=57&&this.pedX>-.9){
+      if(this.hasWalker&&this.distance<=57&&this.pedX>-.9){
         return this.observed?cue(this.speed?'brake':null,'停车让行','行人正在过街，请在斑马线前停车让行。')
           :cue('look','观察并让行','行人正在过街，点击「观察」并停车让行。');
       }
@@ -531,14 +544,14 @@
       }
       if(['slow','junction','cross'].includes(type)&&!this.checked&&(!this.slowed||this.displaySpeed>30)&&this.observed)return cue('brake','点刹减速','轻踩刹车减速，控制在 30 km/h 以内。');
       if(this.speed===0)return cue('gas','继续行驶','确认安全后，踩油门继续行驶。');
-      if(type==='turn'&&this.ready&&this.s<(this.step.until??goalEnd(i)))return cue(this.displaySpeed>this.suggestedSpeed?'brake':null,'低速转弯','已确认方向，请减速至 '+this.suggestedSpeed+' km/h 以内通过。');
+      if(type==='turn'&&this.ready&&this.s<this.turnEnd)return cue(this.displaySpeed>this.suggestedSpeed?'brake':null,'低速转弯','已确认方向，请减速至 '+this.suggestedSpeed+' km/h 以内通过。');
       if(type==='pass'&&this.ready&&this.s<this.carS+22&&this.displaySpeed<25)return cue('gas','平稳超越前车','轻踩油门超越前车，注意限速并保持左侧车道。');
       if(type==='pass'&&this.ready)return cue(null,'保持左侧车道',this.step.returnAfter
         ?'保持左侧车道通过路口，等待返回原车道的口令。'
         :'保持左侧车道，超过前车并拉开距离后再返回。');
       if(!this.observed&&['cross','meet','slow','light','junction'].includes(type))return cue('look','观察周围','点击「观察」查看左右，注意来车和行人。');
       if(type==='light'&&this.light==='green')return cue(null,'绿灯直行','绿灯已亮，确认路口安全后直行。');
-      if(type==='cross'&&this.pedX<-.9)return cue(null,'继续行驶','行人已通过，确认安全后继续行驶。');
+      if(this.hasWalker&&this.pedX<-.9)return cue(null,'继续行驶','行人已通过，确认安全后继续行驶。');
       return cue(null,'保持车道','保持当前车道，控制车速，等待下一条口令。');
     }
   }

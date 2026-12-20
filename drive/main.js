@@ -11,7 +11,7 @@ const pressed=new Map();
 const pedalBounds=new Map();
 const isPedal=action=>action==='gas'||action==='brake';
 const labels={all:'道路驾驶',lane:'直线与变道',cross:'路口与转弯',pass:'超车与掉头',park:'靠边停车'};
-const routeNames={'6A':'六号线 A 段','6B':'六号线 B 段',generic:'通用路线'};
+const routeNames={'3':'章丘三号线','2':'章丘二号线','6A':'六号线 A 段','6B':'六号线 B 段',generic:'通用路线'};
 const trainingNames={learn:'新手教学',practice:'日常练习',exam:'模拟考试'};
 const descriptions={learn:'逐步引导 · 建议车速 · 即时纠错',practice:'简要提示 · 建议车速 · 即时扣分',exam:'无操作提示 · 考后复盘'};
 let training='practice';
@@ -35,6 +35,13 @@ function initTraining(){
     try{localStorage.setItem('c2-exam-cruise',$('examCruise').checked?'on':'off');}catch{}
   };
 }
+const routeSummaries={
+  '3':'清照大街 → 创业路 → 清平大街',
+  '2':'清照大街 ⇄ 福康路 · 两次掉头',
+  '6A':'清源大街 → 创业路 → 绣源河东岸',
+  '6B':'绣源河东岸 → 创业路 → 清源大街',
+  generic:'虚拟城市道路 · 16 个驾驶项目'
+};
 let route='6A';
 function selectRoute(key){
   if(!Object.hasOwn(routeNames,key))return;
@@ -43,7 +50,7 @@ function selectRoute(key){
   set('routeTitle',routeNames[key]);
   const track=Chengdong.tracks[key];
   set('mileage',track?'约 '+(track.stop/1000).toFixed(1)+' 公里':'3.1 公里');
-  set('routeSummary',key==='6A'?'清源大街 → 创业路 → 绣源河东岸':key==='6B'?'绣源河东岸 → 创业路 → 清源大街':'虚拟城市道路 · 16 个驾驶项目');
+  set('routeSummary',routeSummaries[key]);
   $('openAtlas').hidden=!track;
 }
 function showRoute(){
@@ -212,7 +219,7 @@ function lights(){
   const scene=drill?.item.scene;
   if(scene!=null)frame.dataset.focus=scene;
   if(embeddedLights)frame.srcdoc=embeddedLights.replace('<html ', '<html data-training="'+training+'" data-full="'+full+'" data-focus="'+(scene??'')+'" ');
-  else frame.src='lights.html?v=review1';
+  else frame.src='lights.html?v=routes23';
   $('lightBox').append(frame);
   lightTimer=setTimeout(()=>{
     $('lightLoadText').textContent='灯光考试加载超时，请检查网络后重试。';
@@ -507,7 +514,7 @@ function refresh(){
   let text=dist?dist+' m'+(s>=sim.stop?' 剩余':''):'正在通过';
   if(step.type==='start')text=exam?'':sim.ready?'保持车道':'准备驶出';
   hide('locationBtn',exam||!sim.track);
-  if(sim.track)set('locationBtn',route+' · '+sim.track.locate(s)+'  ›');
+  if(sim.track)set('locationBtn',(sim.track.roads?route+'号线':route)+' · '+sim.track.locate(s)+'  ›');
   const waiting=!exam&&step.signal&&sim.timeAtLight!==null&&sim.light==='red';
   set('distance',waiting?text+' · 红灯 '+Math.ceil(15-sim.t+sim.timeAtLight)+' s':text);set('limit',sim.limit);set('score',exam?'':sim.score+' 分');set('meter',(s/1000).toFixed(2)+' km');
   const suggested=sim.suggestedSpeed;

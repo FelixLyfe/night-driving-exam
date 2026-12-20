@@ -9,41 +9,50 @@ globalThis.TrafficFlow = class TrafficFlow {
     this.nextOncoming=null;
     this.slowSpeed=2.8;
   }
-  // Project both streams onto the same axis once the driver has turned.
+  // Cars keep the opening where they appeared, even when the next prompt
+  // already refers to another U-turn.
   position(d,car){
-    return car.kind==='oncoming'?d.back+(d.u-car.s):car.s;
+    return car.kind==='oncoming'?(car.back??d.back)+((car.u??d.u)-car.s):car.s;
   }
   onReturnRoad(d,car){
     return car.kind==='oncoming'||(car.origin>=d.back&&car.origin<d.track?.left);
   }
   roadEnd(d,car){
+    if(car.roadEnd!=null)return car.roadEnd;
     if(this.onReturnRoad(d,car))return d.track?.left??d.length;
     if(d.track)return car.origin<d.u?d.u:d.length;
     return car.origin<848?848:car.origin<1446?1446:d.u;
   }
   sharesRoad(d,car){
-    return (car.kind!=='oncoming'||d.s>=d.back)&&d.s<this.roadEnd(d,car);
+    return (car.kind!=='oncoming'||d.s>=(car.back??d.back))&&d.s<this.roadEnd(d,car);
   }
   enter(d) {
     const {type,dir}=d.step;
+    this.passEnd=d.track?.roadEnd?.(d.track.pass);
     if((type==='lane'&&!d.returning)||type==='pass'){
       const v=Math.min(15,Math.max(10+this.random()*3,d.speed/3.6+3.5));
       const gap=18+this.random()*29;
       const lane=dir<0?1.8:5.4;
-      if(!this.cars.some(c=>c.lane===lane&&Math.abs(this.position(d,c)-(d.s-gap))<22)){
-        this.cars.push({id:++this.id,kind:'adjacent',origin:d.s,s:d.s-gap,lane,v,desired:v});
+      const roadEnd=d.track?.roadEnd?.(d.s);
+      if(!this.cars.some(c=>c.roadEnd===roadEnd&&c.lane===lane&&Math.abs(this.position(d,c)-(d.s-gap))<22)){
+        this.cars.push({id:++this.id,kind:'adjacent',origin:d.s,s:d.s-gap,lane,v,desired:v,roadEnd});
       }
     }
     if(d.isUTurn)this.startStream(d);
   }
   startStream(d) {
-    if(this.nextOncoming!==null)return;
-    this.nextOncoming=d.t;
+    if(this.streamU===d.u&&this.nextOncoming!==null)return;
+    this.streamU=d.u;
     this.spawn(d,5+this.random()*115);
   }
   spawn(d,offset) {
     const v=9+this.random()*2;
-    this.cars.push({id:++this.id,kind:'oncoming',s:d.u+offset,lane:this.random()<.5?1.8:5.4,v,desired:v});
+    const {u,back}=d,roadEnd=d.track?.roadEnd?.(back+.1);
+    let lane=this.random()<.5?1.8:5.4;
+    // The first opening on route 2 feeds straight into a passing exercise.
+    // Approaching traffic can see the slow vehicle and the queue behind it.
+    if(roadEnd!=null&&roadEnd===this.passEnd&&this.cars.some(c=>c.roadEnd===roadEnd&&c.lane===5.4))lane=1.8;
+    this.cars.push({id:++this.id,kind:'oncoming',s:u+offset,lane,v,desired:v,u,back,roadEnd});
     // Vary arrival intervals without spawning a car close to the crossing.
     this.nextOncoming=d.t+(offset-185)/v+15+this.random()*5;
   }
@@ -52,7 +61,7 @@ globalThis.TrafficFlow = class TrafficFlow {
     this.closingIn=false;
     if(s>=u-250&&s<back){
       this.startStream(d);
-      if(d.t>=this.nextOncoming&&!this.cars.some(c=>c.kind==='oncoming'&&c.s>u+140))this.spawn(d,185);
+      if(d.t>=this.nextOncoming&&!this.cars.some(c=>c.kind==='oncoming'&&(c.u??u)===u&&c.s>u+140))this.spawn(d,185);
     }
     for(let i=this.cars.length-1;i>=0;i--){
       const car=this.cars[i];
@@ -60,7 +69,7 @@ globalThis.TrafficFlow = class TrafficFlow {
       // The oncoming carriageway becomes our carriageway after the U-turn.
       const pos=this.position(d,car);
       const gap=s-pos;
-      const distant=opposite?(pos>back+310&&gap< -175||gap>205):(gap>165||gap< -175);
+      const distant=opposite?(pos>(car.back??back)+310&&gap< -175||gap>205):(gap>165||gap< -175);
       if(distant||s>this.roadEnd(d,car)+115){
         this.cars.splice(i,1);
         continue;
@@ -68,7 +77,7 @@ globalThis.TrafficFlow = class TrafficFlow {
       let target=car.desired;
       // Once we commit to the move, followers react to a slow start or
       // unexpected braking instead of driving through the learner.
-      if(opposite&&d.committed&&s<back&&car.s>u){
+      if(opposite&&(car.u??u)===u&&d.committed&&s<back&&car.s>u){
         target=Math.min(target,Math.max(0,(car.s-u-9)*.65));
       }else if(this.sharesRoad(d,car)&&(Math.abs(d.lane-car.lane)<1.9||d.move?.to===car.lane)){
         if(gap>0)target=Math.min(target,Math.max(0,d.speed/3.6+(gap-13)*.6));
@@ -77,13 +86,17 @@ globalThis.TrafficFlow = class TrafficFlow {
           if(-gap<=8)d.stopAt(s,'跟车过近，已辅助制动');
         }
       }
+      // Only vehicles sharing this stretch of pavement can form a queue.
+      // Cars on the previous street remain visible as they drive away.
       const inbound=this.onReturnRoad(d,car);
       for(const lead of this.cars){
-        if(lead===car||lead.lane!==car.lane||this.onReturnRoad(d,lead)!==inbound)continue;
+        if(lead===car||lead.lane!==car.lane)continue;
+        if(car.roadEnd!=null?lead.roadEnd!==car.roadEnd:this.onReturnRoad(d,lead)!==inbound)continue;
         const ahead=this.position(d,lead)-pos;
         if(ahead>0)target=Math.min(target,Math.max(0,lead.v+(ahead-12)*.55));
       }
-      if(inbound&&d.track&&car.lane===5.4&&pos<d.carS){
+      const onPassRoad=car.roadEnd!=null?car.roadEnd===this.passEnd:inbound;
+      if(onPassRoad&&d.track&&car.lane===5.4&&pos<d.carS){
         target=Math.min(target,Math.max(0,this.slowSpeed+(d.carS-pos-13)*.5));
       }
       car.v+=Math.min(2*dt,Math.max(-5*dt,target-car.v));
@@ -113,7 +126,7 @@ globalThis.TrafficFlow = class TrafficFlow {
       // Use signed distance to compare both vehicles at the same instant.
       const approach=Math.min(6,(d.u-5-d.s)/Math.max(3,speed));
       for(const car of this.cars){
-        if(car.kind!=='oncoming')continue;
+        if(car.kind!=='oncoming'||(car.u??d.u)!==d.u)continue;
         const gap=car.s-d.u;
         if(gap> -15)consider(car,gap,gap+1e-6<car.v*(approach+6)+5);
       }

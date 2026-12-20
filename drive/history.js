@@ -3,7 +3,7 @@
 // once, when driving ends. A drill keeps the identity of the original question.
 window.ExamHistory = (() => {
   const key='c2-exam-history-v1';
-  const routes=['6A','6B','generic'];
+  const routes=['3','2','6A','6B','generic'];
   const parts=['all','lane','cross','pass','park'];
   const validScene=n=>Number.isInteger(n)&&n>=0&&n<=14;
   const validStep=n=>Number.isSafeInteger(n)&&n>=0;

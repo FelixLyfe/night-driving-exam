@@ -2,9 +2,18 @@
 
 [打开 3D 模拟考试](https://felixlyfe.github.io/night-driving-exam/) · [单独练习夜间灯光](https://felixlyfe.github.io/night-driving-exam/lights.html)
 
-为济南市驾驶技能第二考场（城东驾考中心）备考设计。首页可切换六号线两个方向和通用路线。选择「路线图与视频」查看转弯顺序及实车视频。教学和日常练习中点击左上角路名，可暂停并在示意图中查看车辆位置。
+为济南市驾驶技能第二考场（城东驾考中心）备考设计。首页提供章丘三号线、二号线、六号线 A 段和 B 段，以及通用路线。选择「路线图与视频」查看转弯顺序及实车视频。教学和日常练习中点击左上角路名，可暂停并在示意图中查看车辆位置。
 
 ## 城东路线
+
+### 章丘三号线和二号线
+
+- [三号线，约 3.4 公里](https://felixlyfe.github.io/night-driving-exam/#3)　从济南工程职业技术学院对面的清照大街北行，练习直线、超车和变道后，在世纪大道方向掉头。南行经过公交站和学校，左转进入创业路，再右转、通过人行横道并靠边停车。起点及主要项目顺序参考[怡通驾校讲解（2022 年）](https://www.douyin.com/video/7156121218045758727)的公开文字稿。右转进入清平大街和之后的停车段按[周边路网](https://www.openstreetmap.org/#map=15/36.6820/117.4986)推测。另附[早期操作讲解（2020 年）](https://www.bilibili.com/video/BV1pZ4y1H7Fy/)供对照。
+- [二号线，约 4.2 公里](https://felixlyfe.github.io/night-driving-exam/#2)　从清照大街北行，第一次掉头后南返，练习超车、返道和公交站项目，右转沿福康路向西。经过学校、路口和人行横道，第二次掉头后向东，经过济南智慧农贸城，左转回起点附近靠边停车。两次掉头的来车独立生成。整圈走向和返程地标参考[苏教练讲解（2026 年 3 月）](https://www.douyin.com/video/7614501341465831846)的公开文字稿。路名和转弯位置由[智慧农贸城地址](https://epaper.stcn.com/att/202603/31/ZQ31B169-ZZ_eBook.pdf#page=1)与[周边路网](https://www.openstreetmap.org/#map=15/36.7097/117.4885)推测。
+
+两条路线均为 C2 练习模型。掉头开口、交叉口、车道和各项目的间距为估算。为方便重复练习，超车和变道的顺序固定。未取得考场官方轨迹，实际口令和点位以考场安排为准。视频链接可能需要登录。
+
+### 六号线和通用路线
 
 - [六号线 A 段](https://felixlyfe.github.io/night-driving-exam/#6A)　从清源大街向南，在经十东路方向的绿化带开口掉头，北返后左转进创业路。依次练习学校、人行横道、路口直行和公交站，再右转到绣源河东岸靠边停车。
 - [六号线 B 段](https://felixlyfe.github.io/night-driving-exam/#6B)　从河东岸北行，沿弯道驶向世纪大道，在绿化带开口掉头。南返左转进创业路后，顺序为公交站、路口直行、人行横道、学校，再右转清源大街靠边停车。
@@ -75,7 +84,7 @@ D 挡行驶中点「定速巡航」或按 C，按当前速度巡航。按钮显�
 
 ### 动态交通
 
-六号线 A、B 和通用路线都会随机生成来车。打灯后点「观察」或按 V，查看对应方向的车辆。教学和日常练习中的距离提示保留 5 秒，橙色表示当前有冲突。等待期间车辆仍会行驶，车距恢复后请重新观察，再按方向键。暂停会同时冻结车流和计时。
+五条练习路线都会随机生成来车。打灯后点「观察」或按 V，查看对应方向的车辆。教学和日常练习中的距离提示保留 5 秒，橙色表示当前有冲突。等待期间车辆仍会行驶，车距恢复后请重新观察，再按方向键。暂停会同时冻结车流和计时。
 
 - **掉头**　提前开左灯，减速至 15 km/h 以内。在距掉头口 30 米内观察对向车，教学和日常练习中可看到来车距开口的距离和预计到达时间。有车接近时，在入口前 5 米以外刹停等候。确认空隙后左打，已停车时再踩油门。若起步前空隙消失，需要重新确认。
 - **变道和超车**　先看目标车道前后方，留意侧后方快速接近的车辆。等车通过并拉开距离后，再次观察并确认方向。超车后回到原车道前还要检查与被超车辆的距离。如果被超车辆重新追近，保持左车道行驶并重新拉开间距。
@@ -101,20 +110,21 @@ D 挡行驶中点「定速巡航」或按 C，按当前速度巡航。按钮显�
 
 在仓库根目录运行 `python3 -m http.server 8000 --bind 127.0.0.1`，然后访问 `http://127.0.0.1:8000/`。这是纯静态页面，没有后端。中文语音由 Kokoro 合成，场景、音频和脚本都随页面发布，无需外部 CDN。
 
-渲染使用 Three.js r160，附带 [MIT 许可](drive/vendor/three-LICENSE.txt)。街区和交通模型分别在 `drive/city.js`、`drive/traffic.js`，通用路线与驾驶逻辑在 `drive/world.js` 和 `drive/sim.js`。城东路网几何及项目顺序在 `drive/chengdong.js`，路侧模型和三维场景在 `drive/avenue.js`、`drive/district.js`，路线示意图在 `drive/atlas.js`。
+渲染使用 Three.js r160，附带 [MIT 许可](drive/vendor/three-LICENSE.txt)。街区和交通模型分别在 `drive/city.js`、`drive/traffic.js`，通用路线与驾驶逻辑在 `drive/world.js` 和 `drive/sim.js`。城东路网几何及项目顺序在 `drive/chengdong.js`，路侧模型和三维场景在 `drive/avenue.js`、`drive/district.js`，二、三号线路径和街景分别在 `drive/routes.js`、`drive/route-district.js`，路线示意图在 `drive/atlas.js`。
 
-三条路线共用 `drive/daylight.js` 生成天空、路面纹理和日照投影。树木和建筑的投影按车辆位置分区更新，移动的车辆与行人使用接地阴影。车漆和车窗使用共享环境贴图模拟反光。景观仅供练习时辨认路况，未按考场实景逐栋建模。
+五条路线共用 `drive/daylight.js` 生成天空、路面纹理和日照投影。树木和建筑的投影按车辆位置分区更新，移动的车辆与行人使用接地阴影。车漆和车窗使用共享环境贴图模拟反光。景观仅供练习时辨认路况，未按考场实景逐栋建模。
 
 ## 回归测试
 
-用 Node.js 运行 `node --test tests/*.cjs`，检查记录保存、错题归类、逐项重练、模式差异、巡航开关、道路判分、动态车流、六号线 B 段超车返道和灯光判分。车流测试通过 `drive/flow.js` 的随机数参数复现来车间距和观察时机。
+用 Node.js 运行 `node --test tests/*.cjs`，检查记录保存、错题归类、逐项重练、模式差异、巡航开关、道路判分、动态车流、二号线连续掉头、三号线路口衔接、六号线 B 段超车返道和灯光判分。车流测试通过 `drive/flow.js` 的随机数参数复现来车间距和观察时机。
 
-启动本地服务器后，用 Playwright CLI 和 Chromium 检查三条路线的渲染与仪表、多指操作和安全区、灯光加载失败与重试、WebGL 中断恢复和语音超时重播。
+启动本地服务器后，用 Playwright CLI 和 Chromium 检查五条路线的渲染与仪表、多指操作和安全区、灯光加载失败与重试、WebGL 中断恢复和语音超时重播。
 
 ```sh
 playwright-cli open http://127.0.0.1:8000/
 playwright-cli run-code "$(cat tests/drive-scene.js)"
 playwright-cli run-code "$(cat tests/mobile-touch.js)"
+playwright-cli run-code "$(cat tests/new-routes.js)"
 playwright-cli run-code "$(cat tests/light-loading.js)"
 playwright-cli run-code "$(cat tests/recovery.js)"
 playwright-cli close

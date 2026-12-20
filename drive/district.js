@@ -1,12 +1,13 @@
 'use strict';
 // Both directions use the same world, so landmarks remain on the same side
 // of the street when the driver comes back.
-window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylight,lines,arrow}){
+window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylight,lines,arrow,assets},plan){
   const {PI,cos,sin,abs}=Math;
-  const {street,edge,tracks,median,width,bankJunction,solidLength}=Chengdong;
+  const {tracks,median,width,bankJunction,solidLength}=Chengdong;
+  const street=plan?plan.street:Chengdong.street;
+  const edge=plan?Object.fromEntries(Object.keys(plan.roads).map(key=>[key,plan.edge])):Chengdong.edge;
   const {receive,caster,surface}=daylight;
   const fittings=daylight.fittings();
-  const assets=avenueAssets(T,paint);
   const root=new T.Group();
   scene.add(root);
   const at=(o,p,y=0,r=0)=>put(o,p.x,y,p.z,p.a+r,root);
@@ -67,7 +68,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylig
   const roadColors=receive(mat(0xedede9,{vertexColors:true,side:T.DoubleSide}));
   // Group markings, curb faces and median planting into short batches for
   // frustum culling. Samples follow the bend instead of intersecting tiles.
-  function section(rd,from,to,holes,exits){
+  function section(rd,from,to,holes,exits,clearings=[]){
     const wide=edge[rd],divided=rd!=='cross',m=divided?median:0;
     const near=(s,list,k=0)=>list.some(([pos,gap])=>abs(s-pos)<gap+k);
     const v=[],c=[],leafPts=[],leafUV=[],trees=[],treeUV=[],shade=new T.Color();
@@ -89,7 +90,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylig
       geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ix);
       root.add(new T.Mesh(geo,material));
     }
-    ribbon(-wide,wide,rd==='cross'?.004:0,surface(m,wide));
+    ribbon(-wide,wide,(rd==='cross'||rd==='link') ? .004 : 0,surface(m,wide));
     if(rd==='bank'){
       ribbon(-wide-11,-wide,-.03,path);
       ribbon(-wide-120,-wide-11,-.14,water);
@@ -151,8 +152,13 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylig
     for(let d=from+16;d<to;d+=32){
       for(const side of [-1,1]){
         const river=rd==='bank'&&side<0;
-        if(!near(d,exits,14)||river){
-          const kind=river?'water':rd;
+        if(clearings.some(([position,k])=>side===k&&abs(position-d)<16)){
+          // Leave the full sidewalk, but keep trees out of gates and shelters.
+          const hub=place(new T.Group(),rd,d,side*(wide+3.2));
+          flat(hub,path,0,0,6.4,32,.152);
+          box(hub,0x979da0,-side*3.13,.07,0,.14,.16,32);
+        }else if(!near(d,exits,14)||river){
+          const kind=plan?(rd==='link'?'cross':'east'):river?'water':rd;
           const row=assets.row(kind,abs((d-16)/32+side)%6,side);
           if(rd==='bank'&&d>620&&d<1270){
             const a=street(rd,d-16,side*wide),b=street(rd,d+16,side*wide);
@@ -162,7 +168,11 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylig
         }
         if(!river&&d%64!==16&&!near(d,exits,23)){
           let kind='factory';
-          if(rd==='east'&&side===-1&&d>240&&d<530)kind='red';
+          if(plan){
+            if(rd==='exit'||rd==='main'&&d<230&&side>0)kind='tower';
+            else if(plan.route==='3'&&rd==='main'&&side<0&&d>0&&d<710)kind='red';
+            else if((d+16)%192===0)kind='fence';
+          }else if(rd==='east'&&side===-1&&d>240&&d<530)kind='red';
           else if(rd==='east'&&d<0||rd==='cross'&&side===1&&d<181||rd==='bank'&&d<0)kind='tower';
           else if(rd==='bank'&&d<750||rd==='cross'&&d>738&&side===1)kind='fence';
           else if((d+16)%192===0||rd==='cross'&&side===1)continue;
@@ -171,14 +181,6 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylig
       }
     }
   }
-  const gaps={east:[[0,18],[365,9],[659,11],[1055,16],[1264,16],[1420,19]],
-    bank:[[0,18],bankJunction,[1195,17],[1416,18]],cross:[[0,18],[535,12],[width,18]]};
-  for(const rd of ['east','bank','cross']){
-    const breaks=gaps[rd].filter(([d])=>![365,1264,1195].includes(d));
-    for(let s=-256;s<(rd==='cross'?width:1664);s+=128)section(rd,s,Math.min(s+128,rd==='cross'?width:1664),gaps[rd],breaks);
-  }
-  fittings.finish(root);
-  // The west end of Chuangye Road is a T junction, with the river beyond.
   function sideStreet(rd,d,span,both){
     const hub=place(new T.Group(),rd,d);
     const x=both?0:-span/2;
@@ -190,6 +192,57 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylig
       flat(hub,mat(0xffce46),n*side,0,span-16,.17,.024);
     }
   }
+  function zebra(rd,d,reverse=false,stop=true,across=false){
+    const hub=place(new T.Group(),rd,d,0,reverse),w=edge[rd];
+    const clear=plan?across:rd==='cross'||[0,535,1055].includes(d);
+    for(let j=-Math.floor((w-.28)/.81);j<=Math.floor((w-.28)/.81);j++){
+      if(clear||Math.abs(j*.81)>median)flat(hub,lines,j*.81,0,.41,3.7,.036);
+    }
+    if(stop)flat(hub,lines,w/2,3.45,w-.35,.31,.037);
+    return hub;
+  }
+  const lights=[];
+  function light(rd,d,back,tag){
+    const gantry=place(new T.Group(),rd,d,edge[rd]+.65,back);
+    const x=(rd==='cross'?5.4:tag==='left'?4.2:7.8)-edge[rd]-.65;
+    box(gantry,0x657986,0,3.5,0,.22,7,.22);
+    box(gantry,0x839199,x/2,6.92,0,1-x,.19,.2);
+    caster(gantry);
+    const object=put(traffic.light(true),x,.45,.14,0,gantry);
+    object.scale.setScalar(1.24);
+    lights.push({object,tag,rd,back});
+  }
+  function board(rd,d,reverse,label,sub,large=false){
+    const obj=place(new T.Group(),rd,d,edge[rd]+.76,reverse);
+    const w=large?5.1:1.84,h=large?2.15:1.08,y=large?6.1:3.05,x=large?-3.6:0;
+    box(obj,0x9aa8ab,0,y/2,0,.115,y+.18,.115);
+    box(obj,0x2675af,0,.64,0,.122,1.28,.122);
+    if(large)box(obj,0xb1b9c2,-2.9,y,0,6,.115,.115);
+    box(obj,0xa2b1bb,x,y,.055,w,h,.09);
+    const tex=paint(512,240,c=>{
+      c.fillStyle='#0b56ab';c.fillRect(0,0,512,240);c.strokeStyle='white';c.lineWidth=6;c.strokeRect(6,6,500,228);
+      c.fillStyle='white';c.textAlign='center';c.font='bold 81px sans-serif';c.fillText(label,256,106,460);
+      c.font='bold 54px sans-serif';c.fillText(sub,256,192,464);
+    });
+    put(new T.Mesh(new T.PlaneGeometry(w,h),mat(0xffffff,{map:tex})),x,y,.106,0,obj);
+    caster(obj);
+  }
+  const bendArrow=mat('white',{alphaTest:.3,map:paint(128,256,c=>{
+    c.beginPath();c.fillStyle='#faf9ec';
+    for(const [x,y] of [[68,256],[68,80],[50,80],[50,118],[4,61],[50,4],[50,41],[94,41],[94,256]])c.lineTo(x,y);
+    c.closePath();c.fill();
+  })});
+  receive(bendArrow);
+  if(plan)return createRouteDistrict({T,root,plan,cityBlocks,box,mat,put,flat,lines,place,section,
+    sideStreet,board,zebra,traffic,light,lights,fittings,arrow,caster,paint,paving,bendArrow});
+  const gaps={east:[[0,18],[365,9],[659,11],[1055,16],[1264,16],[1420,19]],
+    bank:[[0,18],bankJunction,[1195,17],[1416,18]],cross:[[0,18],[535,12],[width,18]]};
+  for(const rd of ['east','bank','cross']){
+    const breaks=gaps[rd].filter(([d])=>![365,1264,1195].includes(d));
+    for(let s=-256;s<(rd==='cross'?width:1664);s+=128)section(rd,s,Math.min(s+128,rd==='cross'?width:1664),gaps[rd],breaks);
+  }
+  fittings.finish(root);
+  // The west end of Chuangye Road is a T junction, with the river beyond.
   sideStreet('east',659,176,false);sideStreet('east',1055,184,false);
   sideStreet('east',1420,430,true);sideStreet('bank',bankJunction[0],104,true);sideStreet('bank',1416,280,true);
   sideStreet('cross',535,275,true);
@@ -197,15 +250,6 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylig
   for(const [x,z] of [[-width+10,-8],[-11,8]]){
     const apron=put(new T.Group(),x,0,z,PI/4,root);
     paving(apron,8,8,0,0,-.009);
-  }
-  function zebra(rd,d,reverse=false,stop=true){
-    const hub=place(new T.Group(),rd,d,0,reverse),w=edge[rd];
-    const clear=rd==='cross'||[0,535,1055].includes(d);
-    for(let j=-Math.floor((w-.28)/.81);j<=Math.floor((w-.28)/.81);j++){
-      if(clear||Math.abs(j*.81)>median)flat(hub,lines,j*.81,0,.41,3.7,.036);
-    }
-    if(stop)flat(hub,lines,w/2,3.45,w-.35,.31,.037);
-    return hub;
   }
   for(const d of [0,width]){
     const rd=d?'bank':'east';
@@ -230,12 +274,7 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylig
     for(const [d,kind] of [[190,'school'],[345,'cross'],[742,'bus']])
       place(traffic.sign(kind),'cross',d-dir*(kind==='cross'?20:0),edge.cross+.55,back);
   }
-  const bendArrow=mat('white',{alphaTest:.3,map:paint(128,256,c=>{
-    c.beginPath();c.fillStyle='#faf9ec';
-    for(const [x,y] of [[68,256],[68,80],[50,80],[50,118],[4,61],[50,4],[50,41],[94,41],[94,256]])c.lineTo(x,y);
-    c.closePath();c.fill();
-  })});
-  receive(bendArrow);receive(diamond);
+  receive(diamond);
   for(const rd of ['east','bank']){
     for(const d of [43,79]){
       const g=place(new T.Group(),rd,d,0,true);
@@ -255,38 +294,12 @@ window.createDistrict=function({T,scene,traffic,mat,paint,put,paving,flat,daylig
     place(traffic.sign('uturn'),road,d-62,1.66);
     place(traffic.sign('cross'),road,road==='east'?1003:393,edge[road]+.7);
   }
-  const lights=[];
-  function light(rd,d,back,tag){
-    const gantry=place(new T.Group(),rd,d,edge[rd]+.65,back);
-    const x=(rd==='cross'?5.4:tag==='left'?4.2:7.8)-edge[rd]-.65;
-    box(gantry,0x657986,0,3.5,0,.22,7,.22);
-    box(gantry,0x839199,x/2,6.92,0,1-x,.19,.2);
-    caster(gantry);
-    const object=put(traffic.light(true),x,.45,.14,0,gantry);
-    object.scale.setScalar(1.24);
-    lights.push({object,tag,rd,back});
-  }
   for(const rd of ['east','bank']){
     light(rd,-17,true,'left');light('cross',rd==='east'?-15:width+12.5,rd==='east','right');
     light(rd,rd==='east'?1436:1432,false,'end');
   }
   light('east',1067,false,'cross');light('east',1043,true,'cross');
   // Blue practice markers and overhead road signs use original lettering.
-  function board(rd,d,reverse,label,sub,large=false){
-    const obj=place(new T.Group(),rd,d,edge[rd]+.76,reverse);
-    const w=large?5.1:1.84,h=large?2.15:1.08,y=large?6.1:3.05,x=large?-3.6:0;
-    box(obj,0x9aa8ab,0,y/2,0,.115,y+.18,.115);
-    box(obj,0x2675af,0,.64,0,.122,1.28,.122);
-    if(large)box(obj,0xb1b9c2,-2.9,y,0,6,.115,.115);
-    box(obj,0xa2b1bb,x,y,.055,w,h,.09);
-    const tex=paint(512,240,c=>{
-      c.fillStyle='#0b56ab';c.fillRect(0,0,512,240);c.strokeStyle='white';c.lineWidth=6;c.strokeRect(6,6,500,228);
-      c.fillStyle='white';c.textAlign='center';c.font='bold 81px sans-serif';c.fillText(label,256,106,460);
-      c.font='bold 54px sans-serif';c.fillText(sub,256,192,464);
-    });
-    put(new T.Mesh(new T.PlaneGeometry(w,h),mat(0xffffff,{map:tex})),x,y,.106,0,obj);
-    caster(obj);
-  }
   for(const rd of ['east','bank']){
     const east=rd==='east';
     board(rd,east?258:173,false,east?'6 号线 A':'6 号线 B','考试起点');
